@@ -9,6 +9,7 @@ public sealed class NativeAiGate {
  readonly WolfPerception perception;
  readonly SpeciesProfile profile;
  readonly AnimalState state;
+ readonly WolfHome home;
  readonly IAiTask[] nativeTasks;
  float elapsed, wanderDelay;
  long lastId;
@@ -24,8 +25,8 @@ public sealed class NativeAiGate {
  void SetMoving(bool active,bool run=false){moving=active;SetLocomotion(active?(run?"run":"walk"):null);}
 
  IAiTask? attack;
- public NativeAiGate(Entity wolf,EntityBehaviorTaskAI ai,WolfPerception perception,SpeciesProfile profile,AnimalState state){
- this.wolf=wolf;this.ai=ai;this.perception=perception;this.profile=profile;this.state=state;
+ public NativeAiGate(Entity wolf,EntityBehaviorTaskAI ai,WolfPerception perception,SpeciesProfile profile,AnimalState state,WolfHome home){
+ this.wolf=wolf;this.ai=ai;this.perception=perception;this.profile=profile;this.state=state;this.home=home;
  nativeTasks=ai.TaskManager.AllTasks.ToArray();
  ai.TaskManager.StopTasks();
  foreach(var task in nativeTasks)ai.TaskManager.RemoveTask(task);
@@ -49,6 +50,7 @@ public sealed class NativeAiGate {
  var target=choice.Id==0?null:wolf.World.GetEntityById(choice.Id);
  if(choice.Id==0||choice.Response==Response.Ignore||!perception.TryPosition(choice.Id,out var pos,out bool sensed)){
  if(moving||wanderDelay>0)return;
+ if(!state.HasShelter){if(home.Destination is {} destination){wanderDelay=2;SetMoving(ai.PathTraverser.NavigateTo(destination,profile.WalkSpeed,.8f,()=>{SetMoving(false);home.Arrived();},()=>{SetMoving(false);home.Failed();},()=>{SetMoving(false);home.Failed();},true));}return;}
  wanderDelay=5+(float)wolf.World.Rand.NextDouble()*10;
  double angle=wolf.World.Rand.NextDouble()*Math.PI*2;
  var dest=new Vec3d(wolf.Pos.X+Math.Sin(angle)*8,wolf.Pos.Y,wolf.Pos.Z+Math.Cos(angle)*8);
