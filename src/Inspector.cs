@@ -1,0 +1,65 @@
+using System;
+using Vintagestory.API.Client;
+using Vintagestory.API.Common;
+using Vintagestory.API.Common.Entities;
+using Vintagestory.API.MathTools;
+namespace NaturalAnimalBehavior;
+public sealed class Inspector : GuiDialog, IRenderer {
+ readonly ICoreClientAPI api;
+ readonly SpeciesProfile profile;
+ Entity? target;
+ bool locked, visuals;
+ float elapsed;
+ public override string ToggleKeyCombinationCode => null!;
+ public double RenderOrder => 0.5;
+ public int RenderRange => 256;
+ public Inspector(ICoreClientAPI api, SpeciesProfile profile):base(api) {
+ this.api=api; this.profile=profile;
+ var bounds=ElementBounds.Fixed(0,0,320,220).WithAlignment(EnumDialogArea.RightMiddle);
+ SingleComposer=api.Gui.CreateCompo("nab-inspector",bounds)
+ .AddShadedDialogBG(ElementBounds.Fixed(0,0,320,220))
+ .AddDialogTitleBar("NAB Animal Inspector",()=>TryClose())
+ .AddDynamicText("Look at a wolf",CairoFont.WhiteSmallText(),ElementBounds.Fixed(12,40,296,125),"info")
+ .AddSmallButton("Lock",()=>{locked=!locked; Refresh();return true;},ElementBounds.Fixed(12,175,135,30))
+ .AddSmallButton("Visuals",()=>{visuals=!visuals;Refresh();return true;},ElementBounds.Fixed(160,175,135,30))
+ .Compose();
+ api.Event.RegisterRenderer(this,EnumRenderStage.Opaque,"nab-inspector");
+ }
+ void Refresh(){
+ if(!locked) {
+ var candidate=api.World.Player?.CurrentEntitySelection?.Entity;
+ target=candidate?.Code?.Path.StartsWith("wolf")==true?candidate:null;
+ }
+ if(target!=null && (!target.Alive || api.World.GetEntityById(target.EntityId)==null)){target=null;locked=false;}
+ var health=target?.WatchedAttributes.GetTreeAttribute("health");
+ string info=target==null?"Look at a wolf":$"{target.Code.Path} | ID {target.EntityId}\nHealth: {health?.GetFloat("currenthealth") ?? 0:0.0}/{health?.GetFloat("maxhealth") ?? 0:0.0}\nVision: {profile.VisionRange} m | Hearing: {profile.HearingRange} m\nSmell: {profile.SmellRange} m\nBehavior: vanilla AI";
+ SingleComposer.GetDynamicText("info").SetNewText(info+$"\nLock: {(locked?"ON":"OFF")} | Visuals: {(visuals?"ON":"OFF")}");
+ }
+ public override void OnGuiOpened(){base.OnGuiOpened();Refresh();}
+ public override void OnGuiClosed(){base.OnGuiClosed();target=null;locked=false;}
+ public void OnRenderFrame(float dt,EnumRenderStage stage){
+ if(!IsOpened())return;
+ elapsed+=dt;if(elapsed>=1){elapsed=0;Refresh();}
+ if(!visuals||target==null)return;
+ var p=target.Pos; var origin=p.AsBlockPos;
+ float x=(float)(p.X-origin.X),y=(float)(p.Y-origin.Y)+0.7f,z=(float)(p.Z-origin.Z);
+ var wind=api.World.BlockAccessor.GetWindSpeedAt(p.XYZ);
+ void Line(double ax,double ay,double az,double bx,double by,double bz,int color){
+ api.Render.RenderLine(origin,x+(float)ax,y+(float)ay,z+(float)az,x+(float)bx,y+(float)by,z+(float)bz,color);
+ }
+ void Sphere(double radius,int color,double wx=0,double wz=0){
+ for(int plane=0;plane<3;plane++)for(int i=0;i<24;i++){
+ double a=i*Math.PI/12,b=(i+1)*Math.PI/12;
+ (double,double,double) Point(double t){double c=radius*Math.Cos(t),s=radius*Math.Sin(t);return plane==0?(c+wx,0,s+wz):plane==1?(c+wx,s,wz):(wx,c,s+wz);}
+ var u=Point(a);var v=Point(b);Line(u.Item1,u.Item2,u.Item3,v.Item1,v.Item2,v.Item3,color);
+ }}
+ Sphere(profile.HearingRange,unchecked((int)0xff4080ff));
+ double shift=profile.SmellRange*0.25;
+ Sphere(profile.SmellRange,unchecked((int)0xffffb040),-Math.Clamp(wind.X,-1,1)*shift,-Math.Clamp(wind.Z,-1,1)*shift);
+ double yaw=p.Yaw, half=profile.VisionFovDegrees*Math.PI/360, range=profile.VisionRange;
+ int green=unchecked((int)0xff40ff60);
+ for(int i=0;i<24;i++){double a=yaw-half+2*half*i/24,b=yaw-half+2*half*(i+1)/24;Line(Math.Sin(a)*range,0,Math.Cos(a)*range,Math.Sin(b)*range,0,Math.Cos(b)*range,green);}
+ foreach(double a in new[]{yaw-half,yaw+half})Line(0,0,0,Math.Sin(a)*range,0,Math.Cos(a)*range,green);
+ }
+ public override void Dispose(){api.Event.UnregisterRenderer(this,EnumRenderStage.Opaque);base.Dispose();}
+}
