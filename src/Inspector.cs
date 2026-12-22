@@ -70,6 +70,12 @@ public sealed class Inspector : GuiDialog, IRenderer {
  else{
  log.WriteLine($"--- {DateTime.UtcNow:O} | game hours {api.World.Calendar.TotalHours:0.000} | position {target.Pos.X:0.00},{target.Pos.Y:0.00},{target.Pos.Z:0.00} ---");
  log.WriteLine(info);
+ if(state!=null){
+ log.WriteLine($"Objective seconds: {state.GetFloat("objectiveSeconds"):0.0}");
+ log.WriteLine(state.GetString("meleeDebug","No melee diagnostics"));
+ log.WriteLine("Recent server events (sequence numbers; repeated snapshots):");
+ log.WriteLine(state.GetString("meleeEvents",""));
+ }
  }
  }catch(Exception ex){StopLog();logStatus="Log error: "+ex.Message;}
  }

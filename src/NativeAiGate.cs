@@ -24,6 +24,13 @@ public sealed class NativeAiGate {
  float stalled, attackTime, pathUpdateTime;
  bool pursuitPending;
  public string Status {get;private set;}="Idle";
+ readonly Queue<string> events=new();
+ long eventId;
+ int attempts,hits;
+ string meleeCheck="Not evaluated";
+ void Trace(string message){events.Enqueue($"{++eventId} @{wolf.World.ElapsedMilliseconds}ms {message}");while(events.Count>40)events.Dequeue();}
+ public string DebugSummary=>$"Melee attempts: {attempts} | damage events: {hits}\nCheck: {meleeCheck}\nPath ready: {ai.PathTraverser.Ready} active: {ai.PathTraverser.Active} pending: {pursuitPending}\nGrip: {grip!=null} | Native tasks: {string.Join(", ",nativeTasks.Select(t=>t.GetType().Name))}";
+ public string DebugEvents=>string.Join("\n",events);
  string? locomotion;
  void SetLocomotion(string? code){
  if(locomotion==code)return;
@@ -37,7 +44,7 @@ public sealed class NativeAiGate {
  Entity? biteTarget;
  BiteHoldBehavior? grip;
  float gripTime, nextBite;
- void ReleaseGrip(){grip?.Release(wolf);grip=null;biteTarget=null;gripTime=0;}
+ void ReleaseGrip(){if(grip!=null)Trace("Grip released");grip?.Release(wolf);grip=null;biteTarget=null;gripTime=0;}
  bool GripValid()=>grip!=null&&biteTarget!=null&&biteTarget.Alive&&grip.HeldBy(wolf);
  public NativeAiGate(Entity wolf,EntityBehaviorTaskAI ai,WolfPerception perception,SpeciesProfile profile,AnimalState state,WolfHome home,WolfHunt hunt,DecisionController controller){
  this.wolf=wolf;this.ai=ai;this.perception=perception;this.profile=profile;this.state=state;this.home=home;this.hunt=hunt;this.controller=controller;
@@ -48,10 +55,10 @@ public sealed class NativeAiGate {
  void Stop(){
  ReleaseGrip();
  ai.PathTraverser.Stop();SetMoving(false);pursuitDestination=null;pursuitPending=false;pathUpdateTime=0;
- if(attack!=null){attack.FinishExecute(true);attack=null;}
+ if(attack!=null){Trace($"Melee interrupted at {attackTime:0.00}s");attack.FinishExecute(true);attack=null;}
  }
  void Done(){SetMoving(false);controller.Succeeded();}
- void Failed(){pursuitPending=false;SetMoving(false);controller.Failed();}
+ void Failed(){Trace("Navigation failed");pursuitPending=false;SetMoving(false);controller.Failed();}
  void PursuitReached(){if(ai.PathTraverser.Ready&&pursuitDestination!=null)ai.PathTraverser.Retarget();}
  void Face(Vec3d pos){wolf.Pos.Yaw=(float)Math.Atan2(pos.X-wolf.Pos.X,pos.Z-wolf.Pos.Z);}
  Vec3d Avoid(Vec3d dest){
@@ -66,10 +73,10 @@ public sealed class NativeAiGate {
  public void Tick(float dt){
  if(!wolf.Alive||wolf.State!=EnumEntityState.Active){Stop();return;}
  var goal=controller.Current.Goal;
- if(goal!=lastGoal){Stop();lastGoal=goal;elapsed=1;}
+ if(goal!=lastGoal){Trace($"Goal {lastGoal} -> {goal}");Stop();lastGoal=goal;elapsed=1;}
  var choice=(Id:controller.Current.Target,Response:controller.Current.Action);
  long currentHunt=hunt.Target?.EntityId??0;
- if(currentHunt!=huntId||huntRun!=hunt.Pursuing){Stop();huntId=currentHunt;huntRun=hunt.Pursuing;elapsed=1;}
+ if(currentHunt!=huntId||huntRun!=hunt.Pursuing){Trace($"Hunt target {currentHunt}, pursuing={hunt.Pursuing}");Stop();huntId=currentHunt;huntRun=hunt.Pursuing;elapsed=1;}
  if(goal is Goal.AcquireFood or Goal.SearchFood)choice=currentHunt!=0&&hunt.Pursuing?(currentHunt,Response.Attack):(0,Response.Ignore);
  if(choice.Id!=lastId||choice.Response!=lastResponse){Stop();elapsed=1;lastId=choice.Id;lastResponse=choice.Response;}
  if(grip!=null&&!GripValid()){Stop();elapsed=1;return;}
@@ -89,14 +96,14 @@ public sealed class NativeAiGate {
  }
  if(attack!=null){
  Status=grip!=null?"Biting held prey":"Melee execution";attackTime+=dt;
- if(attackTime>5||!attack.ContinueExecute(dt)){attack.FinishExecute(attackTime>5);attack=null;elapsed=1;if(grip==null)biteTarget=null;}
+ if(attackTime>5||!attack.ContinueExecute(dt)){Trace($"Melee ended at {attackTime:0.00}s timeout={attackTime>5}");attack.FinishExecute(attackTime>5);attack=null;elapsed=1;if(grip==null)biteTarget=null;}
  return;
  }
  bool chasing=choice.Response==Response.Attack&&choice.Id!=0;
  pathUpdateTime+=dt;
  if(chasing&&pursuitPending){
- if(!ai.PathTraverser.Ready){Status="Calculating pursuit path";return;}
- pursuitPending=false;SetMoving(ai.PathTraverser.Active,true);
+ if(!ai.PathTraverser.Ready){Status="Calculating pursuit path";meleeCheck="Waiting for path readiness";return;}
+ pursuitPending=false;Trace($"Async path ready, active={ai.PathTraverser.Active}");SetMoving(ai.PathTraverser.Active,true);
  }
  if(chasing&&moving&&ai.PathTraverser.Ready&&perception.TryPosition(choice.Id,out var livePosition,out _)){
  ai.PathTraverser.CurrentTarget?.Set(livePosition.X,livePosition.Y,livePosition.Z);
@@ -107,6 +114,7 @@ public sealed class NativeAiGate {
  Status=moving?"Moving":"Selecting action";
  var target=choice.Id==0?null:wolf.World.GetEntityById(choice.Id);
  if(choice.Id==0||choice.Response==Response.Ignore||!perception.TryPosition(choice.Id,out var pos,out bool sensed)){
+ meleeCheck=$"No actionable target: id={choice.Id} response={choice.Response} hunt={currentHunt} pursuing={hunt.Pursuing}";
  if((goal is Goal.AcquireFood or Goal.SearchFood)&&(hunt.Target!=null||hunt.Searching)&&hunt.Destination is {} hunting){if(!moving)SetMoving(ai.PathTraverser.NavigateTo(hunting,hunt.Pursuing?profile.RunSpeed*1.5f:profile.WalkSpeed*1.25f,1f,Done,Failed,Failed,true),hunt.Pursuing);return;}
  if(moving||wanderDelay>0)return;
  if(goal==Goal.Explore&&home.Searching){if(home.Destination is {} destination){wanderDelay=2;bool started=ai.PathTraverser.NavigateTo(Avoid(destination),(profile.WalkSpeed*1.25f),.8f,()=>{SetMoving(false);home.Arrived();},()=>{SetMoving(false);home.Failed();},()=>{SetMoving(false);home.Failed();},true);SetMoving(started);if(!started)home.Failed();}return;}
@@ -120,6 +128,7 @@ public sealed class NativeAiGate {
  
  double dx=pos.X-wolf.Pos.X,dy=pos.Y-wolf.Pos.Y,dz=pos.Z-wolf.Pos.Z;
  double distance=Math.Sqrt(dx*dx+dy*dy+dz*dz);
+ meleeCheck=$"id={choice.Id} response={choice.Response} sensed={sensed} alive={target?.Alive} distance={distance:0.00} limit=2.00 actualDistance={target?.Pos.XYZ.DistanceTo(wolf.Pos.XYZ):0.00}";
  if(chasing&&moving&&!ai.PathTraverser.Active)SetMoving(false);
  switch(choice.Response){
  case Response.Investigate:case Response.Play:
@@ -154,24 +163,26 @@ public sealed class NativeAiGate {
  }
  }
  void StartBite(Entity target){
+ attempts++;Trace($"Bite attempt #{attempts} target={target.EntityId} ratio={BiteHoldBehavior.Ratio(wolf,target):0.00} health={target.WatchedAttributes.GetTreeAttribute("health")?.GetFloat("currenthealth"):0.00}");
  biteTarget=target;
  var observer=target.GetBehavior<BiteHoldBehavior>();
  if(observer==null){observer=new BiteHoldBehavior(target);target.AddBehavior(observer);}
  observer.ExpectBite(wolf,()=>{
+ hits++;Trace($"Damage event #{hits} target={target.EntityId}");
  if(biteTarget!=target||attack==null||!target.Alive||BiteHoldBehavior.Ratio(wolf,target)>1)return;
- if(grip==null){grip=observer;grip.Hold(wolf);gripTime=0;nextBite=1f;}
+ if(grip==null){grip=observer;grip.Hold(wolf);gripTime=0;nextBite=1f;Trace("Grip established");}
  });
  // Reuse native melee execution, including hit checks, damage and animation.
  foreach(var task in nativeTasks.Where(t=>t.GetType().Name.Contains("MeleeAttack"))){
  if(task is AiTaskBaseTargetable legacy)legacy.targetEntity=target;
  else {
  var field=typeof(AiTaskBaseTargetableR).GetField("targetEntity",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.NonPublic);
- if(field==null||task is not AiTaskBaseTargetableR)continue;
+ if(field==null||task is not AiTaskBaseTargetableR){Trace($"Incompatible melee task {task.GetType().Name}");continue;}
  field.SetValue(task,target);
  }
- attack=task;attackTime=0;attack.StartExecute();Status="Melee execution";break;
+ attack=task;attackTime=0;Trace($"StartExecute {task.GetType().FullName}");attack.StartExecute();Status="Melee execution";break;
  }
- if(attack==null){Status="No compatible melee task";controller.Failed();}
+ if(attack==null){Trace("No compatible melee task");Status="No compatible melee task";controller.Failed();}
  }
  public void Dispose(){Stop();}
 }
