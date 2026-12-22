@@ -39,20 +39,20 @@ public sealed class WolfPerception {
  var forward=new Vector3(MathF.Sin(yaw),0,MathF.Cos(yaw));
  var w=wolf.World.BlockAccessor.GetWindSpeedAt(wolf.Pos.XYZ);
  var wind=new Vector3((float)w.X,(float)w.Y,(float)w.Z);
- float radius=Math.Max(profile.SmellRange*1.75f,Math.Max(profile.VisionRange,profile.HearingRange));
+ float radius=Math.Max(profile.SmellRange*4f,Math.Max(profile.VisionRange,profile.HearingRange));
  foreach(var id in contacts.Keys.ToArray()){
  var old=contacts[id];float memory=Math.Max(0,1-(float)Math.Max(0,now-old.LastSeen)/.25f);
  if(memory<=0)contacts.Remove(id);else contacts[id]=old with{Sight=0,Smell=0,Hearing=0,Memory=memory};
  }
- foreach(var e in wolf.World.GetEntitiesAround(wolf.Pos.XYZ,radius,radius,e=>e is EntityAgent&&e.Alive&&e.IsInteractable&&e.EntityId!=wolf.EntityId&&e.Pos.Dimension==wolf.Pos.Dimension)){
+ foreach(var e in wolf.World.GetEntitiesAround(wolf.Pos.XYZ,radius,radius,e=>(e is EntityAgent||NoiseBehavior.Active(e))&&e.Alive&&e.IsInteractable&&e.EntityId!=wolf.EntityId&&e.Pos.Dimension==wolf.Pos.Dimension)){
  var pos=Position(e);float distance=Vector3.Distance(origin,pos);if(distance>radius)continue;
  var opacity=Trace(wolf,origin,pos).ToArray();
  float scent=1,sound=1;foreach(float o in opacity){scent*=1-.8f*o;sound*=1-.45f*o;}
  float light=Math.Clamp(wolf.World.BlockAccessor.GetLightLevel(e.Pos.AsBlockPos,EnumLightLevelType.MaxLight)/22f,0,1);
  float sight=Perception.Vision(profile,origin,forward,pos,light,opacity);
- float smell=Perception.Smell(profile,origin,pos,wind,1,scent);
+ float smell=e is EntityAgent?Perception.Smell(profile,origin,pos,wind,1,scent):0;
  float speed=(float)Math.Sqrt(e.Pos.Motion.X*e.Pos.Motion.X+e.Pos.Motion.Z*e.Pos.Motion.Z);
- float hearing=Perception.Hearing(profile,distance,Math.Clamp(.15f+speed*8,0,1),sound);
+ float hearing=Perception.Hearing(profile,distance,NoiseBehavior.Active(e)?1:Math.Clamp(.15f+speed*8,0,1),sound);
  if(Math.Max(sight,Math.Max(smell,hearing))<.05f)continue;
  contacts[e.EntityId]=new(e.EntityId,e.Code.Path,pos,sight,smell,hearing,now,1);
  }
