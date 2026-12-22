@@ -6,6 +6,7 @@ namespace NaturalAnimalBehavior;
 public sealed class NabModSystem : ModSystem {
  public SpeciesProfile Wolf {get;private set;}=new();
  Inspector? inspector;
+ Familiarity? familiarity;
  public override void StartClientSide(ICoreClientAPI api) {
  Wolf=api.LoadModConfig<SpeciesProfile>("naturalanimalbehavior-wolf.json") ?? new SpeciesProfile();
  if(Wolf.SmellRange==64)Wolf.SmellRange=16;
@@ -20,16 +21,17 @@ public sealed class NabModSystem : ModSystem {
  Wolf=api.LoadModConfig<SpeciesProfile>("naturalanimalbehavior-wolf.json") ?? new SpeciesProfile();
  if(Wolf.SmellRange==64)Wolf.SmellRange=16;
  api.StoreModConfig(Wolf,"naturalanimalbehavior-wolf.json");
+ familiarity=new Familiarity(api);
  api.Event.OnEntityLoaded += AttachWolf;
  api.Event.OnEntitySpawn += AttachWolf;
  api.Event.OnEntitySpawn += e=>{if(e is not EntityAgent)NoiseBehavior.Emit(e);};
  api.Event.DidBreakBlock += (player,id,sel)=>NoiseBehavior.Emit(player.Entity);
- api.Logger.Notification("NAB 0.10.0 chunk exploration loaded.");
+ api.Logger.Notification("NAB 0.11.0 familiarity loaded.");
  }
  void AttachWolf(Entity entity){
  if(entity is EntityAgent && entity.GetBehavior<NoiseBehavior>()==null)entity.AddBehavior(new NoiseBehavior(entity));
  if(entity.Code?.Path.StartsWith("wolf")!=true||entity.GetBehavior<WolfStateBehavior>()!=null)return;
- var behavior=new WolfStateBehavior(entity,Wolf);
+ var behavior=new WolfStateBehavior(entity,Wolf,familiarity!);
  entity.AddBehavior(behavior);
  behavior.Restore();
  }
