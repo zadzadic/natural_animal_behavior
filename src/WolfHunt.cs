@@ -24,20 +24,24 @@ public sealed class WolfHunt {
  }
  return Size(e)<capacity;
  }
- public bool CanJoin(long targetId)=>wolf.World.ElapsedMilliseconds>=cooldown&&available&&(Target==null||Target.EntityId==targetId);
+ public bool CanJoin(long targetId)=>wolf.World.ElapsedMilliseconds>=cooldown&&available&&(targetId==0||Target==null||Target.EntityId==targetId);
  bool available=true;
  public void End(){if(Target!=null)lastTarget=Target.EntityId;Target=null;Destination=null;Pursuing=false;cooldown=wolf.World.ElapsedMilliseconds+60000;}
- public void Update(WolfPerception senses,bool allowed){
+ public IEnumerable<long> SharedTargets()=>wolf.World.GetEntitiesAround(wolf.Pos.XYZ,64,64,e=>e.Alive&&e.EntityId!=wolf.EntityId&&e.Pos.Dimension==wolf.Pos.Dimension&&e is EntityAgent ag&&state.GroupId!=0&&ag.HerdId==state.GroupId&&e.Code.Path.StartsWith(p.Code)).Select(e=>e.GetBehavior<WolfStateBehavior>()?.Hunt.Target).Where(e=>e!=null&&e.Alive).Select(e=>e!.EntityId).Distinct();
+ public float CooperationBenefit(long id)=>SharedTargets().Contains(id)?.65f:0;
+ public void Update(WolfPerception senses,Goal goal,long selectedTarget){
  long now=wolf.World.ElapsedMilliseconds;
- Searching=false;available=allowed;
- if(!allowed){if(Target!=null)End();Status="Blocked by higher priority objective";return;}
+ Searching=false;available=goal is Goal.AcquireFood or Goal.SearchFood or Goal.Routine or Goal.Explore;
+ if(goal is not (Goal.AcquireFood or Goal.SearchFood)&&Target==null){Status="Other objective";return;}
  var pack=wolf.World.GetEntitiesAround(wolf.Pos.XYZ,64,64,e=>e.Alive&&e.Pos.Dimension==wolf.Pos.Dimension&&e is EntityAgent ag&&state.GroupId!=0&&ag.HerdId==state.GroupId&&e.Code.Path.StartsWith(p.Code)).Append(wolf).DistinctBy(e=>e.EntityId).OrderBy(e=>e.EntityId).ToArray();
  if(Target!=null&&!Target.Alive){Feed(Target,pack);End();return;}
+ if(goal is not (Goal.AcquireFood or Goal.SearchFood)){if(Target!=null){Target=null;Destination=null;Pursuing=false;}Status="Other objective";return;}
+ if(Target!=null&&Target.EntityId!=selectedTarget){Target=null;Destination=null;Pursuing=false;}
  if(Target==null){
  var shared=pack.Select(e=>e.GetBehavior<WolfStateBehavior>()?.Hunt.Target).FirstOrDefault(e=>e!=null&&e.Alive);
  if(now<cooldown){Status="Recovery";return;}
- if(shared==null&&state.Hunger<.25f){Status="Not hungry";return;}
- Target=shared??wolf.World.GetEntitiesAround(wolf.Pos.XYZ,64,64,e=>e.Alive&&Eligible(wolf,e,p)&&senses.TryPosition(e.EntityId,out _,out bool seen)&&seen).OrderBy(e=>wolf.Pos.XYZ.DistanceTo(e.Pos.XYZ)*(pack.Length==1?(e.Code.Path.Contains("chicken")?.35:e.Code.Path.Contains("hare")?.8:1.5):1)).FirstOrDefault(e=>e.EntityId!=lastTarget);
+
+ Target=selectedTarget==0?null:wolf.World.GetEntityById(selectedTarget);
  if(Target==null){lastTarget=0;Searching=true;Status="Searching: no detected eligible prey";if(Destination==null||wolf.Pos.XYZ.DistanceTo(Destination)<2||now-started>10000){double a=wolf.World.Rand.NextDouble()*Math.PI*2;Destination=new Vec3d(wolf.Pos.X+16*Math.Cos(a),wolf.Pos.Y,wolf.Pos.Z+16*Math.Sin(a));started=now;}return;}
  started=now;origin=wolf.Pos.XYZ;Pursuing=false;
  }
