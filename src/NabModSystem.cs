@@ -3,21 +3,30 @@ using Vintagestory.API.Client;
 using Vintagestory.API.Server;
 using Vintagestory.API.Common.Entities;
 namespace NaturalAnimalBehavior;
+[ProtoBuf.ProtoContract]
+public sealed class HungerRequest { [ProtoBuf.ProtoMember(1)] public long EntityId {get;set;} }
 public sealed class NabModSystem : ModSystem {
  public SpeciesProfile Wolf {get;private set;}=new();
  Inspector? inspector;
  Familiarity? familiarity;
  public override void StartClientSide(ICoreClientAPI api) {
+ api.Network.RegisterChannel("nab-debug").RegisterMessageType<HungerRequest>();
  Wolf=api.LoadModConfig<SpeciesProfile>("naturalanimalbehavior-wolf.json") ?? new SpeciesProfile();
  if(Wolf.SmellRange==64)Wolf.SmellRange=16;
  api.RegisterCommand("nab","Natural Animal Behavior inspector","inspect",(group,args)=>{
  if(args.PopWord()!="inspect")return;
- inspector ??= new Inspector(api,Wolf);
+ inspector ??= new Inspector(api,Wolf,id=>api.Network.GetChannel("nab-debug").SendPacket(new HungerRequest{EntityId=id}));
  if(inspector.IsOpened())inspector.TryClose();else inspector.TryOpen(false);
  });
  }
  public override void Dispose(){inspector?.Dispose();base.Dispose();}
  public override void StartServerSide(ICoreServerAPI api) {
+ api.Network.RegisterChannel("nab-debug").RegisterMessageType<HungerRequest>().SetMessageHandler<HungerRequest>((player,msg)=>{
+ if(!player.HasPrivilege("controlserver"))return;
+ var e=api.World.GetEntityById(msg.EntityId);
+ if(e==null||!e.Alive||e.Pos.Dimension!=player.Entity.Pos.Dimension||e.Pos.XYZ.DistanceTo(player.Entity.Pos.XYZ)>256)return;
+ e.GetBehavior<WolfStateBehavior>()?.IncreaseHunger();
+ });
  Wolf=api.LoadModConfig<SpeciesProfile>("naturalanimalbehavior-wolf.json") ?? new SpeciesProfile();
  if(Wolf.SmellRange==64)Wolf.SmellRange=16;
  api.StoreModConfig(Wolf,"naturalanimalbehavior-wolf.json");
@@ -26,7 +35,7 @@ public sealed class NabModSystem : ModSystem {
  api.Event.OnEntitySpawn += AttachWolf;
  api.Event.OnEntitySpawn += e=>{if(e is not EntityAgent)NoiseBehavior.Emit(e);};
  api.Event.DidBreakBlock += (player,id,sel)=>NoiseBehavior.Emit(player.Entity);
- api.Logger.Notification("NAB 0.12.0 hunting loaded.");
+ api.Logger.Notification("NAB 0.12.1 hunting loaded.");
  }
  void AttachWolf(Entity entity){
  if(entity is EntityAgent && entity.GetBehavior<NoiseBehavior>()==null)entity.AddBehavior(new NoiseBehavior(entity));
