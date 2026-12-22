@@ -10,6 +10,7 @@ public sealed class Inspector : GuiDialog, IRenderer {
  Entity? target;
  bool locked, visuals;
  float elapsed;
+ public override bool PrefersUngrabbedMouse => false;
  public override string ToggleKeyCombinationCode => null!;
  public double RenderOrder => 0.5;
  public int RenderRange => 256;
