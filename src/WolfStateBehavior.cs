@@ -8,6 +8,7 @@ public sealed class WolfStateBehavior : EntityBehavior {
  readonly WolfPerception perception;
  NativeAiGate? gate;
  readonly WolfHome home;
+ readonly DecisionController controller=new();
  public WolfHunt Hunt {get;}
  public float Hunger=>state.Hunger;
  public void IncreaseHunger(){state.UpdateHunger(profile,entity.World.Calendar.TotalHours);state.Hunger=Math.Clamp(state.Hunger+.1f,0,1);Save();}
@@ -55,8 +56,27 @@ public sealed class WolfStateBehavior : EntityBehavior {
  entity.WatchedAttributes.MarkPathDirty(Key);
  }
  public override void OnGameTick(float dt){
- if(gate==null && entity.GetBehavior<Vintagestory.GameContent.EntityBehaviorTaskAI>() is { } ai)gate=new NativeAiGate(entity,ai,perception,profile,state,home,Hunt);
- gate?.Tick(dt);elapsed+=dt;if(elapsed>=1){elapsed=0;if(entity.Alive&&entity.State==EnumEntityState.Active){Hunt.Update(perception,perception.AllowsHunt);home.Update(perception.Selected.Id==0&&!Hunt.Searching&&Hunt.Target==null);}Save();if(entity.Alive && entity.WatchedAttributes.GetTreeAttribute(Key) is ITreeAttribute t){perception.Update(entity,t,state);entity.WatchedAttributes.MarkPathDirty(Key);}}}
+ if(gate==null && entity.GetBehavior<Vintagestory.GameContent.EntityBehaviorTaskAI>() is { } ai)gate=new NativeAiGate(entity,ai,perception,profile,state,home,Hunt,controller);
+ gate?.Tick(dt);elapsed+=dt;if(elapsed>=1){elapsed=0;Save();if(entity.Alive&&entity.State==EnumEntityState.Active&&entity.WatchedAttributes.GetTreeAttribute(Key) is ITreeAttribute t){perception.Update(entity,t,state);controller.Select(Options(),t);Hunt.Update(perception,controller.Current.Goal,controller.Current.Target);home.Update(controller.Current.Goal==Goal.Explore);Save();}}}
+ IEnumerable<Opportunity> Options(){
+ yield return new(Goal.Routine,0,Response.Ignore,.12f,1,.02f,0);
+ if(home.Searching)yield return new(Goal.Explore,0,Response.Ignore,state.HasShelter?.35f:.65f,1,.12f,0);
+ if(Hunt.CanJoin(0))yield return new(Goal.SearchFood,0,Response.Ignore,state.Hunger*.85f,.85f,.12f,0);
+ foreach(var e in perception.Encounters){
+ float proximity=Math.Clamp(1-e.Distance/32,0,1);
+ float danger=e.Threat*proximity;
+ float effort=.06f+e.Distance/100;
+ if(e.Relationship==Relationship.PotentialPrey&&Hunt.CanJoin(e.TargetId))
+ yield return new(Goal.AcquireFood,e.TargetId,Response.Attack,state.Hunger+Hunt.CooperationBenefit(e.TargetId),.85f,effort,danger*.25f);
+ if(e.Relationship!=Relationship.GroupMember){
+ yield return new(Goal.Safety,e.TargetId,Response.Flee,danger*(1.4f-state.Health*.4f),1,.15f,0);
+ yield return new(Goal.Information,e.TargetId,Response.Observe,(1-e.Familiarity)*.25f*proximity,1,.08f,danger*.2f);
+ if(e.InsideTerritory&&!e.Provoked&&e.Relationship!=Relationship.PotentialPrey)yield return new(Goal.Territory,e.TargetId,Response.Attack,profile.TerritorialAggression*proximity*(1-e.Familiarity),state.Health,effort,danger*.5f);
+ if(e.Provoked)yield return new(Goal.Safety,e.TargetId,Response.Attack,danger,state.Health,effort,danger*(1-state.Health));
+ }
+ }
+ foreach(var target in Hunt.SharedTargets())if(!perception.Encounters.Any(e=>e.TargetId==target)&&Hunt.CanJoin(target))yield return new(Goal.AcquireFood,target,Response.Attack,state.Hunger+Hunt.CooperationBenefit(target),.8f,.12f,0);
+ }
  public override void OnEntityDespawn(EntityDespawnData reason){gate?.Dispose();gate=null;base.OnEntityDespawn(reason);}
  public override void OnEntityReceiveDamage(DamageSource source,ref float damage){
  if(damage<=0)return;
