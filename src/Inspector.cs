@@ -23,13 +23,13 @@ public sealed class Inspector : GuiDialog, IRenderer {
  public int RenderRange => 256;
  public Inspector(ICoreClientAPI api, SpeciesProfile profile):base(api) {
  this.api=api; this.profile=profile;
- var bounds=ElementBounds.Fixed(0,0,320,310).WithAlignment(EnumDialogArea.RightMiddle);
+ var bounds=ElementBounds.Fixed(0,0,420,460).WithAlignment(EnumDialogArea.RightMiddle);
  SingleComposer=api.Gui.CreateCompo("nab-inspector",bounds)
- .AddShadedDialogBG(ElementBounds.Fixed(0,0,320,310))
+ .AddShadedDialogBG(ElementBounds.Fixed(0,0,420,460))
  .AddDialogTitleBar("NAB Animal Inspector",()=>TryClose())
- .AddDynamicText("Look at a wolf",CairoFont.WhiteSmallText(),ElementBounds.Fixed(12,40,296,215),"info")
- .AddSmallButton("Lock",()=>{locked=!locked; Refresh();return true;},ElementBounds.Fixed(12,265,135,30))
- .AddSmallButton("Visuals",()=>{visuals=!visuals;Refresh();return true;},ElementBounds.Fixed(160,265,135,30))
+ .AddDynamicText("Look at a wolf",CairoFont.WhiteSmallText(),ElementBounds.Fixed(12,40,396,365),"info")
+ .AddSmallButton("Lock",()=>{locked=!locked; Refresh();return true;},ElementBounds.Fixed(12,415,135,30))
+ .AddSmallButton("Visuals",()=>{visuals=!visuals;Refresh();return true;},ElementBounds.Fixed(160,415,135,30))
  .Compose();
  api.Event.RegisterRenderer(this,EnumRenderStage.Opaque,"nab-inspector");
  }
@@ -44,6 +44,7 @@ public sealed class Inspector : GuiDialog, IRenderer {
  var state=target?.WatchedAttributes.GetTreeAttribute(WolfStateBehavior.Key);
  if(state!=null)info+=$"\nHunger: {state.GetFloat("hunger"):P0}\nGroup: {state.GetLong("groupId")}\nHome: {state.GetDouble("homeX"):0}, {state.GetDouble("homeY"):0}, {state.GetDouble("homeZ"):0}\nShelter: {(state.GetBool("hasShelter")?"Assigned":"Unassigned")}\nLast aggressor: {state.GetLong("lastAggressor")}";
  else if(target!=null)info+="\nNAB state unavailable";
+ if(state!=null)info+="\nContacts (sight/smell/hearing):\n"+state.GetString("contactSummary","None");
  SingleComposer.GetDynamicText("info").SetNewText(info+$"\nLock: {(locked?"ON":"OFF")} | Visuals: {(visuals?"ON":"OFF")}\nAlt: {(interactive?"Interaction":"Gameplay")}");
  }
  public override void OnGuiOpened(){base.OnGuiOpened();Refresh();}
