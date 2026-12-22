@@ -13,6 +13,8 @@ public static class ComfortRange {
 public sealed class SpeciesProfile {
  public string Code {get;set;} = "wolf";
  public SocialStructure SocialStructure {get;set;} = SocialStructure.Pack;
+ public float WalkSpeed {get;set;}=.02f;
+ public float RunSpeed {get;set;}=.045f;
  public float ComfortMultiplier {get;set;}=1;
  public float ThreatComfortWeight {get;set;}=.5f;
  public float TerritoryComfortMultiplier {get;set;}=1.25f;
