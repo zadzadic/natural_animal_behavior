@@ -97,7 +97,7 @@ public sealed class WolfHome {
  if(Destination==null&&column is {} dest){Destination=Point(dest);if(Destination==null)Failed();}
  }
  void Assess((int X,int Z) c,IEnumerable<Entity> nearby){
- var prey=nearby.Where(e=>p.PreyCodes.Any(code=>code.EndsWith("*")?e.Code.Path.StartsWith(code.TrimEnd('*')):e.Code.Path==code)).ToArray();
+ var prey=nearby.Where(e=>WolfHunt.Eligible(wolf,e,p)).ToArray();
  int oy=(int)Math.Floor(wolf.Pos.Y);
  float best=-1,bestQuality=0,bestHabitat=0;Vec3d? bestFood=null;candidate=null;
  for(int x=c.X*32+2;x<c.X*32+32;x+=4)for(int z=c.Z*32+2;z<c.Z*32+32;z+=4){
