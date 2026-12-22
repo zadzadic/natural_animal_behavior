@@ -13,25 +13,10 @@ public sealed class WolfPerception {
  readonly Dictionary<long,Visit> visits=new();
  readonly HashSet<long> finished=new();
  public bool TryWary(out Vec3d pos){foreach(var d in decisions)if(d.Value.Decision.Response==Response.Wary&&TryPosition(d.Key,out pos,out bool sensed)&&sensed)return true;pos=new Vec3d();return false;}
- public sealed record ActiveObjective(long Id,Motivation Motivation,int Priority,Response Response,double Started,float SafeDistance);
- public ActiveObjective? Objective {get;private set;}
- public string Transition {get;private set;}="Initial";
- readonly Dictionary<long,double> blocked=new();
- int failures;
- double lastNow;
- public void PathFailed(){if(Objective==null)return;if(++failures>=Math.Max(1,profile.PathRetries)){blocked[Objective.Id]=lastNow;Release("Path retries exhausted");}}
- public void PathSucceeded(){failures=0;}
- void Release(string reason){Objective=null;failures=0;Transition=reason;Selected=(0,Response.Ignore);SelectedMotivation=Motivation.None;}
  public bool TryPosition(long id,out Vec3d pos,out bool sensed){if(contacts.TryGetValue(id,out var c)){pos=new Vec3d(c.Position.X,c.Position.Y-.65,c.Position.Z);sensed=c.Sight+c.Smell+c.Hearing>0;return true;}pos=new Vec3d();sensed=false;return false;}
  readonly Dictionary<long,Encounter> encounters=new();
  readonly Dictionary<long,double> aggressionEvents=new();
- int hungerBand=-1;
- float previousHealth=1;
-
- public bool AllowsHunt=>Objective==null||Objective.Priority>=6||Objective.Response is Response.Observe or Response.Investigate or Response.Play or Response.Wary;
- public Motivation SelectedMotivation {get;private set;}
- public (long Id,Response Response) Selected {get;private set;}
- static int Priority(Decision d)=>d.Response==Response.Flee?1:d.Motivation==Motivation.Defensive?2:d.Motivation==Motivation.ConspecificTerritorial?4:d.Motivation==Motivation.Territorial?5:d.Motivation==Motivation.Predatory?6:7;
+ public IEnumerable<Encounter> Encounters=>encounters.Values;
  readonly Dictionary<long,(ComfortStage Stage,Relationship Relation,bool Provoked,Decision Decision)> decisions=new();
  public WolfPerception(SpeciesProfile profile,Familiarity familiarity){this.profile=profile;this.familiarity=familiarity;}
  static Vector3 Position(Entity e)=>new((float)e.Pos.X,(float)e.Pos.Y+.65f,(float)e.Pos.Z);
@@ -59,13 +44,9 @@ public sealed class WolfPerception {
  }
  }
  public void Update(Entity wolf,ITreeAttribute state,AnimalState animal){
- double now=wolf.World.Calendar.TotalHours;lastNow=now;
+ double now=wolf.World.Calendar.TotalHours;
  var seen=new HashSet<long>();
  encounters.Clear();
- int band=animal.Hunger>=.8f?2:animal.Hunger>=.2f?1:0;
- bool needChanged=band!=hungerBand||previousHealth-animal.Health>=.1f;
- hungerBand=band;if(needChanged||animal.Health>previousHealth)previousHealth=animal.Health;
- foreach(var id in blocked.Keys.ToArray())if(now-blocked[id]>.05)blocked.Remove(id);
  var origin=Position(wolf);float yaw=wolf.Pos.Yaw;
  var forward=new Vector3(MathF.Sin(yaw),0,MathF.Cos(yaw));
  var w=wolf.World.BlockAccessor.GetWindSpeedAt(wolf.Pos.XYZ);
@@ -100,69 +81,17 @@ public sealed class WolfPerception {
  double aggression=provoked?state.GetDouble("lastAggressionHours"):0;
  bool newAggression=provoked&&(!aggressionEvents.TryGetValue(e.EntityId,out var oldAggression)||oldAggression!=aggression);
  aggressionEvents[e.EntityId]=aggression;
- if(newAggression){blocked.Remove(e.EntityId);finished.Remove(e.EntityId);}
  if(e is EntityPlayer player){
  string uid=player.PlayerUID;
- int score=familiarity.Effective(wolf.EntityId,animal.GroupId,uid);
+ encounter.Familiarity=Math.Clamp(familiarity.Effective(wolf.EntityId,animal.GroupId,uid)/(float)Math.Max(1,profile.HabituationThreshold),0,1);
  if(!visits.ContainsKey(e.EntityId)&&stage!=ComfortStage.Indifference)visits[e.EntityId]=new(uid,animal.GroupId,now,false);
  if(newAggression){familiarity.Record(wolf.EntityId,animal.GroupId,uid,false);if(visits.TryGetValue(e.EntityId,out var visit))visits[e.EntityId]=visit with{Hostile=true};}
- if(!decisions.ContainsKey(e.EntityId)||newAggression){
- var d=BehaviorController.Evaluate(profile,animal,encounter,stage);
- if(!provoked&&stage!=ComfortStage.Indifference){
- float trust=Math.Clamp(score/(float)Math.Max(1,profile.HabituationThreshold),0,1);
- double roll=wolf.World.Rand.NextDouble();
- if(score>=profile.HabituationThreshold||d.Motivation==Motivation.None||roll<trust){
- var response=roll<.15*trust?Response.Play:roll<.05+.35*trust?Response.Investigate:roll<.15+.8*trust?Response.Ignore:Response.Wary;
- d=new Decision(response,response==Response.Play?Motivation.Play:Motivation.None,0,0);
- }else if(d.Response==Response.Observe)d=d with{Response=Response.Wary};
  }
- if(stage!=ComfortStage.Indifference||provoked)decisions[e.EntityId]=(stage,relation,provoked,d);
+ encounter.Threat=provoked?1:encounter.Threat*(1-encounter.Familiarity);
+ decisions[e.EntityId]=(stage,relation,provoked,new Decision(encounter.Threat>.15f?Response.Wary:Response.Ignore,Motivation.None,0,0));
  }
- continue;
- }
- if(prey&&!provoked){decisions[e.EntityId]=(stage,relation,false,new Decision(Response.Ignore,Motivation.None,0,0));continue;}
- if(!decisions.TryGetValue(e.EntityId,out var previous)||newAggression||(!provoked&&encounter.Threat<.5f&&previous.Decision.Response is (Response.Flee or Response.Withdraw)))
- decisions[e.EntityId]=(stage,relation,provoked,BehaviorController.Evaluate(profile,animal,encounter,stage));
- }
- foreach(var id in decisions.Keys.Where(id=>!contacts.ContainsKey(id)).ToArray()){decisions.Remove(id);finished.Remove(id);aggressionEvents.Remove(id);}
+ foreach(var id in decisions.Keys.Where(id=>!contacts.ContainsKey(id)).ToArray()){decisions.Remove(id);aggressionEvents.Remove(id);}
  foreach(var id in visits.Keys.Where(id=>!contacts.ContainsKey(id)).ToArray()){var v=visits[id];if(!v.Hostile&&now-v.Start>=.25)familiarity.Record(wolf.EntityId,v.Pack,v.Player,true);visits.Remove(id);}
- if(Objective is {} playful&&(playful.Response is Response.Investigate or Response.Play)&&(needChanged||now-playful.Started>.1)){finished.Add(playful.Id);Release("Investigation complete");}
-
- var candidates=decisions.Where(x=>x.Value.Decision.Response!=Response.Ignore&&x.Value.Decision.Response!=Response.Wary&&seen.Contains(x.Key)&&!finished.Contains(x.Key)&&!blocked.ContainsKey(x.Key)).OrderBy(x=>Priority(x.Value.Decision)).ThenBy(x=>x.Value.Stage).ThenBy(x=>x.Key==Selected.Id?0:1).ToArray();
- if(Objective is {} o){
- var entity=wolf.World.GetEntityById(o.Id);
- bool sensed=encounters.TryGetValue(o.Id,out var e);
- if(entity!=null&&!entity.Alive)Release("Target dead");
- else if(!contacts.ContainsKey(o.Id))Release("Sensory memory expired");
- else if(sensed&&e!=null){
- if(o.Response is Response.Flee or Response.Withdraw){
- if(!e.Provoked&&e.Threat<.5f){finished.Add(o.Id);Release("No credible threat");}
- else if(e.Distance>=o.SafeDistance){finished.Add(o.Id);Release("Safe distance reached");}
- }else if((o.Motivation is Motivation.Territorial or Motivation.ConspecificTerritorial)&&!e.InsideTerritory)Release("Intruder left territory");
- else if(decisions.TryGetValue(o.Id,out var d)){
- if(d.Decision.Response==Response.Ignore&&o.Motivation!=Motivation.Predatory)Release("Stimulus no longer relevant");
- else if(d.Decision.Response!=Response.Ignore&&d.Decision.Response!=o.Response){
- Objective=o with{Response=d.Decision.Response,Motivation=d.Decision.Motivation,Priority=Priority(d.Decision),SafeDistance=(d.Decision.Response==Response.Flee?24:12)*ComfortRange.Multiplier(profile,e)*(1+profile.ComfortExitMargin)};
- Transition="Response changed";
- }
- }
- }
- }
- if(candidates.Length>0){
- var c=candidates[0];var d=c.Value.Decision;int priority=Priority(d);
- if(Objective==null||(c.Key!=Objective.Id&&priority<Objective.Priority)){
- bool interrupted=Objective!=null;
- Objective=new(c.Key,d.Motivation,priority,d.Response,now,(d.Response==Response.Flee?24:12)*ComfortRange.Multiplier(profile,encounters[c.Key])*(1+profile.ComfortExitMargin));
- failures=0;Transition=interrupted?"Higher priority interruption":"Objective selected";
- }
- }
- Selected=Objective is {} active?(active.Id,active.Response):(0,Response.Ignore);
- SelectedMotivation=Objective?.Motivation??Motivation.None;
- state.SetString("activeDecision",$"{Selected.Response} #{Selected.Id}");
- state.SetString("objective",Objective is {} a?$"{a.Motivation} / priority {a.Priority} / {a.Response}":"Routine");
- state.SetString("transition",Transition);
- state.SetInt("pathFailures",failures);
- state.SetString("decisionSummary",string.Join("\n",decisions.OrderBy(x=>x.Value.Stage).Take(4).Select(x=>$"{contacts[x.Key].Code}: {x.Value.Stage} / {x.Value.Decision.Response}")));
  var tree=new TreeAttribute();
  foreach(var c in contacts.Values.OrderByDescending(c=>Math.Max(c.Sight,Math.Max(c.Smell,c.Hearing))).Take(16)){
  var t=new TreeAttribute();t.SetString("code",c.Code);t.SetFloat("sight",c.Sight);t.SetFloat("smell",c.Smell);t.SetFloat("hearing",c.Hearing);t.SetFloat("memory",c.Memory);t.SetDouble("lastSeen",c.LastSeen);t.SetFloat("x",c.Position.X);t.SetFloat("y",c.Position.Y);t.SetFloat("z",c.Position.Z);tree[c.Id.ToString()]=t;
