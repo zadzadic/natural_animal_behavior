@@ -20,7 +20,9 @@ public sealed class NativeAiGate {
  long lastId;
  Response lastResponse;
  bool moving;
- Vec3d? pursuitDestination;
+ Vec3d? pursuitDestination, progressPosition;
+ float stalled, attackTime;
+ public string Status {get;private set;}="Idle";
  string? locomotion;
  void SetLocomotion(string? code){
  if(locomotion==code)return;
@@ -63,10 +65,14 @@ public sealed class NativeAiGate {
  if(goal is Goal.AcquireFood or Goal.SearchFood)choice=currentHunt!=0&&hunt.Pursuing?(currentHunt,Response.Attack):(0,Response.Ignore);
  if(choice.Id!=lastId||choice.Response!=lastResponse){Stop();elapsed=1;lastId=choice.Id;lastResponse=choice.Response;}
  if(attack!=null){
- if(!attack.ContinueExecute(dt)){attack.FinishExecute(false);attack=null;}
+ Status="Melee execution";attackTime+=dt;
+ if(attackTime>5||!attack.ContinueExecute(dt)){attack.FinishExecute(attackTime>5);attack=null;elapsed=1;}
  return;
  }
  elapsed+=dt;wanderDelay-=dt;if(elapsed<1)return;elapsed=0;
+ if(moving){if(progressPosition!=null&&progressPosition.DistanceTo(wolf.Pos.XYZ)<.2)stalled++;else stalled=0;if(stalled>=3){Stop();stalled=0;controller.Failed();Status="Stalled path: retrying";}}else stalled=0;
+ progressPosition=wolf.Pos.XYZ;
+ Status=moving?"Moving":"Selecting action";
  var target=choice.Id==0?null:wolf.World.GetEntityById(choice.Id);
  if(choice.Id==0||choice.Response==Response.Ignore||!perception.TryPosition(choice.Id,out var pos,out bool sensed)){
  if((goal is Goal.AcquireFood or Goal.SearchFood)&&(hunt.Target!=null||hunt.Searching)&&hunt.Destination is {} hunting){if(!moving)SetMoving(ai.PathTraverser.NavigateTo(hunting,hunt.Pursuing?profile.RunSpeed*1.5f:profile.WalkSpeed*1.25f,1f,Done,Failed,Failed,true),hunt.Pursuing);return;}
@@ -105,12 +111,13 @@ public sealed class NativeAiGate {
  if(field==null||task is not AiTaskBaseTargetableR)continue;
  field.SetValue(task,target);
  }
- attack=task;attack.StartExecute();break;
+ attack=task;attackTime=0;attack.StartExecute();Status="Melee execution";break;
  }
- }else if(!moving&&distance> (choice.Response==Response.Approach&&goal!=Goal.AcquireFood?3:1.5)){
+ if(attack==null){Status="No compatible melee task";controller.Failed();}
+ }else if(!moving&&distance> (choice.Response==Response.Approach&&goal!=Goal.AcquireFood?3:.35)){
  pursuitDestination=pos;
- SetMoving(ai.PathTraverser.NavigateTo(pos,choice.Response==Response.Attack?(profile.RunSpeed*1.5f):(profile.WalkSpeed*1.25f),choice.Response==Response.Approach&&goal!=Goal.AcquireFood?3:1.5f,Done,Failed,Failed,true),choice.Response==Response.Attack);
- }else if(!moving){Stop();Face(pos);}
+ SetMoving(ai.PathTraverser.NavigateTo(pos,choice.Response==Response.Attack?(profile.RunSpeed*1.5f):(profile.WalkSpeed*1.25f),choice.Response==Response.Approach&&goal!=Goal.AcquireFood?3:.35f,Done,Failed,Failed,true),choice.Response==Response.Attack);
+ }else if(!moving){Stop();Face(pos);Status=sensed?"Facing target":"At last known position";}
  break;
  }
  }
