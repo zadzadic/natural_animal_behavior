@@ -25,6 +25,7 @@ public sealed class WolfHome {
  public void Restore(ITreeAttribute t){
  if(t.GetBool("homeCandidate")){candidate=new Vec3d(t.GetDouble("candidateX"),t.GetDouble("candidateY"),t.GetDouble("candidateZ"));ready=t.GetDouble("homeReady");Quality=t.GetFloat("homeQuality");Habitat=t.GetFloat("habitatQuality");}
  if(t.GetBool("foodKnown"))food=new Vec3d(t.GetDouble("foodX"),t.GetDouble("foodY"),t.GetDouble("foodZ"));
+ if(a.HasShelter)CopyFood();
  }
  public void Save(ITreeAttribute t){
  t.SetBool("homeCandidate",candidate!=null);t.SetDouble("homeReady",ready);
@@ -50,6 +51,7 @@ public sealed class WolfHome {
  }}
  if(candidate!=null){
  Destination=candidate;
+ if(wolf.Pos.XYZ.DistanceTo(candidate)<2&&!Floor((int)Math.Floor(candidate.X),(int)Math.Floor(candidate.Y),(int)Math.Floor(candidate.Z))){Failed();return;}
  if(now>=ready&&wolf.Pos.XYZ.DistanceTo(candidate)<2&&Floor((int)Math.Floor(candidate.X),(int)Math.Floor(candidate.Y),(int)Math.Floor(candidate.Z))){
  a.HomeX=a.ShelterX=candidate.X;a.HomeY=a.ShelterY=candidate.Y;a.HomeZ=a.ShelterZ=candidate.Z;a.HasShelter=a.HasTerritory=true;CopyFood();candidate=null;Destination=null;
  }return;
@@ -66,7 +68,7 @@ public sealed class WolfHome {
  if(Floor(x+dx,y,z+dz))space++;
  for(int h=2;h<=5;h++){var b=BlockAt(x+dx,y+h,z+dz);if(b==null)break;if(Solid(b)||b.Code.Path.Contains("leaves")){cover++;break;}}
  }
- if(space<Math.Min(25,GroupSize*p.HomeSpacePerWolf))continue;
+ if(space<GroupSize*p.HomeSpacePerWolf)continue;
  foreach(var d in new[]{(-1,0),(1,0),(0,-1),(0,1)})for(int n=1;n<=3;n++){var b=BlockAt(x+d.Item1*n,y+1,z+d.Item2*n);if(Solid(b)||b?.Code.Path.Contains("leaves")==true||b?.Code.Path.Contains("bush")==true){conceal++;break;}}
  var pos=new Vec3d(x+.5,y,z+.5);
  var local=prey.Where(e=>e.Pos.XYZ.DistanceTo(pos)<=p.ForagingRadius).ToArray();
