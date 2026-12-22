@@ -6,8 +6,6 @@ public sealed class BiteHoldBehavior : EntityBehavior {
  readonly Dictionary<long,(long Until,Action Hit)> expected=new();
  public BiteHoldBehavior(Entity entity):base(entity){}
  public override string PropertyName()=>"nabBiteHold";
- static double Volume(Entity e)=>e.CollisionBox.XSize*e.CollisionBox.YSize*e.CollisionBox.ZSize;
- public static double Ratio(Entity attacker,Entity target)=>Volume(target)/Math.Max(.0001,Volume(attacker));
  public void ExpectBite(Entity attacker,Action hit)=>expected[attacker.EntityId]=(entity.World.ElapsedMilliseconds+5000,hit);
  public void Hold(Entity attacker){holders[attacker.EntityId]=attacker;entity.Stats.Set("walkspeed","nabhold",-1f);}
  public bool HeldBy(Entity attacker)=>holders.ContainsKey(attacker.EntityId);

@@ -122,12 +122,12 @@ public sealed class NativeAiGate {
  if(grip!=null&&!GripValid()){Stop();elapsed=1;return;}
  if(grip!=null){
  gripTime+=dt;
- if(gripTime>=10f&&BiteHoldBehavior.Ratio(wolf,biteTarget!)>.7){Stop();elapsed=1;return;}
+ if(gripTime>=10f&&WolfHunt.Size(biteTarget!)>1){Stop();elapsed=1;return;}
  wolf.Pos.Motion.X=wolf.Pos.Motion.Z=0;
  Face(biteTarget!.Pos.XYZ);
  if(attack==null){
  Status="Holding prey";
- if(BiteHoldBehavior.Ratio(wolf,biteTarget)<=.7&&gripTime>=nextBite){
+ if(WolfHunt.Size(biteTarget)<=1&&gripTime>=nextBite){
  nextBite=gripTime+1f;
  StartBite(biteTarget,"Grapple");
  }
@@ -184,9 +184,9 @@ public sealed class NativeAiGate {
  break;
  case Response.Approach:case Response.Attack:
  if(sensed&&target!=null&&target.Alive&&Melee() is {} melee&&Contact(melee,target)&&(choice.Response==Response.Attack||goal==Goal.AcquireFood)){
- var mode=BiteHoldBehavior.Ratio(wolf,target)<=1&&target.Pos.Motion.Length()<.03?"Grapple":moving?"Running":"Standard";
- if(wolf.World.ElapsedMilliseconds>=nextAttackMs&&pendingBite==null){if(mode!="Running"){ai.PathTraverser.Stop();SetMoving(false);pursuitPending=false;Face(target.Pos.XYZ);}StartBite(target,mode);}
- if(mode!="Running"||moving)break;
+ var mode=goal==Goal.AcquireFood&&WolfHunt.Size(target)<=4?"Grapple":moving?"Running":"Standard";
+ if(wolf.World.ElapsedMilliseconds>=nextAttackMs&&pendingBite==null){if(mode=="Standard"){ai.PathTraverser.Stop();SetMoving(false);pursuitPending=false;Face(target.Pos.XYZ);}StartBite(target,mode);}
+ if(mode=="Standard")break;
  }
  if(chasing&&distance>.35){
  if(sensed&&target!=null&&target.Alive)pos=wolf.Pos.XYZ.DistanceTo(target.Pos.XYZ)<3?target.Pos.XYZ:Intercept(target);
@@ -202,7 +202,7 @@ public sealed class NativeAiGate {
  }else if(!moving&&distance> (choice.Response==Response.Approach&&goal!=Goal.AcquireFood?3:.35)){
  pursuitDestination=pos;
  SetMoving(ai.PathTraverser.NavigateTo(pos,choice.Response==Response.Attack?(profile.RunSpeed*1.5f):(profile.WalkSpeed*1.25f),choice.Response==Response.Approach&&goal!=Goal.AcquireFood?3:.35f,Done,Failed,Failed,true),choice.Response==Response.Attack);
- }else if(!moving){Stop();Face(pos);Status=sensed?"Facing target":"At last known position";}
+ }else if(!moving){if(pendingBite==null)Stop();Face(pos);Status=sensed?"Facing target":"At last known position";}
  break;
  }
  }
@@ -229,9 +229,9 @@ public sealed class NativeAiGate {
  bool hit=target.ReceiveDamage(new DamageSource{Source=EnumDamageSource.Entity,SourceEntity=wolf,Type=task.damageType,DamageTier=task.damageTier,KnockbackStrength=biteMode=="Grapple"?0:Read(task,"knockbackStrength",1f)},damage);
  Trace($"{biteMode} impact damage={damage:0.00} accepted={hit}");
  if(!hit)return;hits++;
- if(biteMode=="Grapple"&&target.Alive&&BiteHoldBehavior.Ratio(wolf,target)<=1&&grip==null){
+ if(biteMode=="Grapple"&&target.Alive&&WolfHunt.Size(target)<=4&&grip==null){
  var observer=target.GetBehavior<BiteHoldBehavior>();if(observer==null){observer=new BiteHoldBehavior(target);target.AddBehavior(observer);}
- grip=observer;grip.Hold(wolf);gripTime=0;nextBite=1f;Trace("Grip established");
+ ai.PathTraverser.Stop();SetMoving(false);pursuitPending=false;pursuitDestination=null;grip=observer;grip.Hold(wolf);gripTime=0;nextBite=1f;Trace("Grip established");
  }
  }
  public void Dispose(){Stop();}

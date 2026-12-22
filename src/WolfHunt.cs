@@ -22,7 +22,7 @@ public sealed class WolfHunt {
  return o.GetType().GetField(name,flags)?.GetValue(o)??o.GetType().GetProperty(name,flags)?.GetValue(o);
  }
  static string DropCode(BlockDropItemStack drop)=>Member(drop,"Code")?.ToString()??"";
- static double Size(Entity e){
+ public static double Size(Entity e){
  double size=1;
  foreach(var drop in Drops(e)){
  var code=DropCode(drop);
