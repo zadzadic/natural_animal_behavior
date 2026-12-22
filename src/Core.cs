@@ -88,7 +88,8 @@ public static class BehaviorController {
  if(e.Provoked)r=!e.EscapeAvailable||s>=0?Response.Attack:Response.Flee;
  else if(e.DetectionConfidence<.05f||e.Relationship==Relationship.GroupMember)r=Response.Ignore;
  else if(e.Relationship==Relationship.PotentialPrey)r=i>=.2f&&s>=0?Response.Approach:Response.Ignore;
- else r=stage switch {ComfortStage.Critical=>s>=0&&i>=.2f?Response.Attack:Response.Flee,ComfortStage.Discomfort=>s<0?Response.Withdraw:i>=.2f?Response.Approach:Response.Threaten,ComfortStage.Awareness=>Response.Observe,_=>Response.Ignore};
+ else if(m==Motivation.None&&e.Threat<.5f)r=Response.Wary;
+ else r=stage switch {ComfortStage.Critical=>s>=0&&i>=.2f?Response.Attack:s<0&&e.Threat>=.5f?Response.Flee:Response.Wary,ComfortStage.Discomfort=>s<0?Response.Withdraw:i>=.2f?Response.Approach:Response.Threaten,ComfortStage.Awareness=>Response.Observe,_=>Response.Ignore};
  return new(r,m,s,i);
  }
 }
