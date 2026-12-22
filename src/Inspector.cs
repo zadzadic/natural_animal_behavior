@@ -75,8 +75,9 @@ public sealed class Inspector : GuiDialog, IRenderer {
  var u=Point(a);var v=Point(b);Line(u.Item1,u.Item2,u.Item3,v.Item1,v.Item2,v.Item3,color);
  }}
  Sphere(profile.HearingRange,unchecked((int)0xff4080ff));
- double shift=profile.SmellRange*0.25;
- Sphere(profile.SmellRange,unchecked((int)0xffffb040),-Math.Clamp(wind.X,-1,1)*shift,-Math.Clamp(wind.Z,-1,1)*shift);
+ double wx=wind.X,wz=wind.Z,wm=Math.Sqrt(wx*wx+wz*wz),ws=Math.Clamp(wm,0,1);
+ double Radius(double a){double alignment=wm>0.001?(-wx*Math.Sin(a)-wz*Math.Cos(a))/wm:0;return profile.SmellRange*(1+ws*(alignment>=0?3*alignment*alignment:-.75*alignment*alignment));}
+ for(int i=0;i<48;i++){double a=i*Math.PI/24,b=(i+1)*Math.PI/24,ra=Radius(a),rb=Radius(b);Line(Math.Sin(a)*ra,0,Math.Cos(a)*ra,Math.Sin(b)*rb,0,Math.Cos(b)*rb,unchecked((int)0xffffb040));}
  double yaw=p.Yaw, half=profile.FieldOfView*Math.PI/360, range=profile.VisionRange;
  int green=unchecked((int)0xff40ff60);
  for(int i=0;i<24;i++){double a=yaw-half+2*half*i/24,b=yaw-half+2*half*(i+1)/24;Line(Math.Sin(a)*range,0,Math.Cos(a)*range,Math.Sin(b)*range,0,Math.Cos(b)*range,green);}
