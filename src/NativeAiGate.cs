@@ -10,6 +10,9 @@ public sealed class NativeAiGate {
  readonly SpeciesProfile profile;
  readonly AnimalState state;
  readonly WolfHome home;
+ readonly WolfHunt hunt;
+ long huntId;
+ bool huntRun;
  readonly IAiTask[] nativeTasks;
  float elapsed, wanderDelay;
  long lastId;
@@ -25,8 +28,8 @@ public sealed class NativeAiGate {
  void SetMoving(bool active,bool run=false){moving=active;SetLocomotion(active?(run?"run":"walk"):null);}
 
  IAiTask? attack;
- public NativeAiGate(Entity wolf,EntityBehaviorTaskAI ai,WolfPerception perception,SpeciesProfile profile,AnimalState state,WolfHome home){
- this.wolf=wolf;this.ai=ai;this.perception=perception;this.profile=profile;this.state=state;this.home=home;
+ public NativeAiGate(Entity wolf,EntityBehaviorTaskAI ai,WolfPerception perception,SpeciesProfile profile,AnimalState state,WolfHome home,WolfHunt hunt){
+ this.wolf=wolf;this.ai=ai;this.perception=perception;this.profile=profile;this.state=state;this.home=home;this.hunt=hunt;
  nativeTasks=ai.TaskManager.AllTasks.ToArray();
  ai.TaskManager.StopTasks();
  foreach(var task in nativeTasks)ai.TaskManager.RemoveTask(task);
@@ -50,6 +53,9 @@ public sealed class NativeAiGate {
  public void Tick(float dt){
  if(!wolf.Alive||wolf.State!=EnumEntityState.Active){Stop();return;}
  var choice=perception.Selected;
+ long currentHunt=hunt.Target?.EntityId??0;
+ if(currentHunt!=huntId||huntRun!=hunt.Pursuing){Stop();huntId=currentHunt;huntRun=hunt.Pursuing;elapsed=1;}
+ if(currentHunt!=0&&(choice.Id==0||perception.SelectedMotivation==Motivation.Play)&&hunt.Pursuing)choice=(currentHunt,Response.Attack);
  if(choice.Id!=lastId||choice.Response!=lastResponse){Stop();elapsed=1;lastId=choice.Id;lastResponse=choice.Response;}
  if(attack!=null){
  if(!attack.ContinueExecute(dt)){attack.FinishExecute(false);attack=null;}
@@ -58,6 +64,7 @@ public sealed class NativeAiGate {
  elapsed+=dt;wanderDelay-=dt;if(elapsed<1)return;elapsed=0;
  var target=choice.Id==0?null:wolf.World.GetEntityById(choice.Id);
  if(choice.Id==0||choice.Response==Response.Ignore||!perception.TryPosition(choice.Id,out var pos,out bool sensed)){
+ if(hunt.Target!=null&&hunt.Destination is {} hunting){if(!moving)SetMoving(ai.PathTraverser.NavigateTo(hunting,profile.WalkSpeed,1f,Done,Failed,Failed,true));return;}
  if(moving||wanderDelay>0)return;
  if(home.Searching){if(home.Destination is {} destination){wanderDelay=2;bool started=ai.PathTraverser.NavigateTo(Avoid(destination),profile.WalkSpeed,.8f,()=>{SetMoving(false);home.Arrived();},()=>{SetMoving(false);home.Failed();},()=>{SetMoving(false);home.Failed();},true);SetMoving(started);if(!started)home.Failed();}return;}
  wanderDelay=5+(float)wolf.World.Rand.NextDouble()*10;
