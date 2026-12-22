@@ -16,13 +16,13 @@ public sealed class Inspector : GuiDialog, IRenderer {
  public int RenderRange => 256;
  public Inspector(ICoreClientAPI api, SpeciesProfile profile):base(api) {
  this.api=api; this.profile=profile;
- var bounds=ElementBounds.Fixed(0,0,320,220).WithAlignment(EnumDialogArea.RightMiddle);
+ var bounds=ElementBounds.Fixed(0,0,320,310).WithAlignment(EnumDialogArea.RightMiddle);
  SingleComposer=api.Gui.CreateCompo("nab-inspector",bounds)
  .AddShadedDialogBG(ElementBounds.Fixed(0,0,320,220))
  .AddDialogTitleBar("NAB Animal Inspector",()=>TryClose())
- .AddDynamicText("Look at a wolf",CairoFont.WhiteSmallText(),ElementBounds.Fixed(12,40,296,125),"info")
- .AddSmallButton("Lock",()=>{locked=!locked; Refresh();return true;},ElementBounds.Fixed(12,175,135,30))
- .AddSmallButton("Visuals",()=>{visuals=!visuals;Refresh();return true;},ElementBounds.Fixed(160,175,135,30))
+ .AddDynamicText("Look at a wolf",CairoFont.WhiteSmallText(),ElementBounds.Fixed(12,40,296,215),"info")
+ .AddSmallButton("Lock",()=>{locked=!locked; Refresh();return true;},ElementBounds.Fixed(12,265,135,30))
+ .AddSmallButton("Visuals",()=>{visuals=!visuals;Refresh();return true;},ElementBounds.Fixed(160,265,135,30))
  .Compose();
  api.Event.RegisterRenderer(this,EnumRenderStage.Opaque,"nab-inspector");
  }
@@ -34,6 +34,9 @@ public sealed class Inspector : GuiDialog, IRenderer {
  if(target!=null && (!target.Alive || api.World.GetEntityById(target.EntityId)==null)){target=null;locked=false;}
  var health=target?.WatchedAttributes.GetTreeAttribute("health");
  string info=target==null?"Look at a wolf":$"{target.Code.Path} | ID {target.EntityId}\nHealth: {health?.GetFloat("currenthealth") ?? 0:0.0}/{health?.GetFloat("maxhealth") ?? 0:0.0}\nVision: {profile.VisionRange} m | Hearing: {profile.HearingRange} m\nSmell: {profile.SmellRange} m\nBehavior: vanilla AI";
+ var state=target?.WatchedAttributes.GetTreeAttribute(WolfStateBehavior.Key);
+ if(state!=null)info+=$"\nHunger: {state.GetFloat("hunger"):P0}\nGroup: {state.GetLong("groupId")}\nHome: {state.GetDouble("homeX"):0}, {state.GetDouble("homeY"):0}, {state.GetDouble("homeZ"):0}\nShelter: {(state.GetBool("hasShelter")?"Assigned":"Unassigned")}\nLast aggressor: {state.GetLong("lastAggressor")}";
+ else if(target!=null)info+="\nNAB state unavailable";
  SingleComposer.GetDynamicText("info").SetNewText(info+$"\nLock: {(locked?"ON":"OFF")} | Visuals: {(visuals?"ON":"OFF")}");
  }
  public override void OnGuiOpened(){base.OnGuiOpened();Refresh();}
