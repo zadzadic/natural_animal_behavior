@@ -9,6 +9,20 @@ public sealed class Inspector : GuiDialog, IRenderer {
  readonly SpeciesProfile profile;
  Entity? target;
  bool locked, visuals;
+ System.IO.StreamWriter? log;
+ string logStatus="Off";
+ long loggedId;
+ void StopLog(){try{log?.Dispose();}catch(Exception ex){logStatus=ex.Message;}log=null;}
+ bool ToggleLog(){
+ if(log!=null){StopLog();logStatus="Saved";Refresh();return true;}
+ if(target==null){logStatus="Select a wolf first";Refresh();return true;}
+ try{
+ var dir=System.IO.Path.Combine(api.GetOrCreateDataPath("Logs"),"NAB");System.IO.Directory.CreateDirectory(dir);
+ var name=$"wolf-{target.EntityId}-{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}.log";
+ log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,name)){AutoFlush=true};loggedId=target.EntityId;locked=true;logStatus="Recording "+name;
+ }catch(Exception ex){StopLog();logStatus=ex.Message;}
+ Refresh();return true;
+ }
  float elapsed;
  bool altWasHeld, interactive;
  bool AltHeld => api.Input.KeyboardKeyStateRaw[(int)GlKeys.AltLeft] || api.Input.KeyboardKeyStateRaw[(int)GlKeys.AltRight];
@@ -23,14 +37,15 @@ public sealed class Inspector : GuiDialog, IRenderer {
  public int RenderRange => 256;
  public Inspector(ICoreClientAPI api, SpeciesProfile profile,Action<long> increaseHunger):base(api) {
  this.api=api; this.profile=profile;
- var bounds=ElementBounds.Fixed(0,0,420,720).WithAlignment(EnumDialogArea.RightMiddle);
+ var bounds=ElementBounds.Fixed(0,0,420,760).WithAlignment(EnumDialogArea.RightMiddle);
  SingleComposer=api.Gui.CreateCompo("nab-inspector",bounds)
- .AddShadedDialogBG(ElementBounds.Fixed(0,0,420,620))
+ .AddShadedDialogBG(ElementBounds.Fixed(0,0,420,760))
  .AddDialogTitleBar("NAB Animal Inspector",()=>TryClose())
  .AddDynamicText("Look at a wolf",CairoFont.WhiteSmallText(),ElementBounds.Fixed(12,40,396,625),"info")
  .AddSmallButton("Lock",()=>{locked=!locked; Refresh();return true;},ElementBounds.Fixed(12,675,110,30))
  .AddSmallButton("Visuals",()=>{visuals=!visuals;Refresh();return true;},ElementBounds.Fixed(132,675,110,30))
  .AddSmallButton("Hunger +10",()=>{if(target!=null&&target.Alive)increaseHunger(target.EntityId);return true;},ElementBounds.Fixed(252,675,150,30))
+ .AddSmallButton("Start / Stop Log",()=>ToggleLog(),ElementBounds.Fixed(12,715,390,30))
  .Compose();
  api.Event.RegisterRenderer(this,EnumRenderStage.Opaque,"nab-inspector");
  }
@@ -49,10 +64,19 @@ public sealed class Inspector : GuiDialog, IRenderer {
  
  if(state!=null)info+="\nSelected: "+state.GetString("activeDecision","None")+"\nObjective: "+state.GetString("objective","Routine")+"\nExecution: "+state.GetString("execution","Unknown")+"\nTransition: "+state.GetString("transition","None")+"\nPath failures: "+state.GetInt("pathFailures")+"\nUtility alternatives:\n"+state.GetString("decisionSummary","None");
  if(state!=null)info+="\nContacts (sight/smell/hearing):\n"+state.GetString("contactSummary","None");
- SingleComposer.GetDynamicText("info").SetNewText(info+$"\nLock: {(locked?"ON":"OFF")} | Visuals: {(visuals?"ON":"OFF")}\nAlt: {(interactive?"Interaction":"Gameplay")}");
+ if(log!=null){
+ try{
+ if(target==null||target.EntityId!=loggedId){log.WriteLine("Target unavailable or changed; recording stopped");StopLog();logStatus="Saved (target lost)";}
+ else{
+ log.WriteLine($"--- {DateTime.UtcNow:O} | game hours {api.World.Calendar.TotalHours:0.000} | position {target.Pos.X:0.00},{target.Pos.Y:0.00},{target.Pos.Z:0.00} ---");
+ log.WriteLine(info);
+ }
+ }catch(Exception ex){StopLog();logStatus="Log error: "+ex.Message;}
+ }
+ SingleComposer.GetDynamicText("info").SetNewText(info+$"\nLock: {(locked?"ON":"OFF")} | Visuals: {(visuals?"ON":"OFF")}\nAlt: {(interactive?"Interaction":"Gameplay")}\nLog: {logStatus}");
  }
  public override void OnGuiOpened(){base.OnGuiOpened();Refresh();}
- public override void OnGuiClosed(){base.OnGuiClosed();target=null;locked=false;altWasHeld=false;interactive=false;}
+ public override void OnGuiClosed(){StopLog();logStatus="Off";base.OnGuiClosed();target=null;locked=false;altWasHeld=false;interactive=false;}
  public void OnRenderFrame(float dt,EnumRenderStage stage){
  if(!IsOpened())return;
  bool alt=AltHeld;
@@ -87,5 +111,5 @@ public sealed class Inspector : GuiDialog, IRenderer {
  for(int i=0;i<24;i++){double a=yaw-half+2*half*i/24,b=yaw-half+2*half*(i+1)/24;Line(Math.Sin(a)*range,0,Math.Cos(a)*range,Math.Sin(b)*range,0,Math.Cos(b)*range,green);}
  foreach(double a in new[]{yaw-half,yaw+half})Line(0,0,0,Math.Sin(a)*range,0,Math.Cos(a)*range,green);
  }
- public override void Dispose(){api.Event.UnregisterRenderer(this,EnumRenderStage.Opaque);base.Dispose();}
+ public override void Dispose(){StopLog();api.Event.UnregisterRenderer(this,EnumRenderStage.Opaque);base.Dispose();}
 }
