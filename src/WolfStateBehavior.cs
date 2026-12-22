@@ -7,9 +7,10 @@ public sealed class WolfStateBehavior : EntityBehavior {
  readonly AnimalState state=new();
  readonly WolfPerception perception;
  NativeAiGate? gate;
+ readonly WolfHome home;
  float elapsed;
  public const string Key="nabState";
- public WolfStateBehavior(Entity entity,SpeciesProfile profile):base(entity){this.profile=profile;perception=new WolfPerception(profile);}
+ public WolfStateBehavior(Entity entity,SpeciesProfile profile):base(entity){this.profile=profile;perception=new WolfPerception(profile);home=new WolfHome(entity,profile,state);}
  public override string PropertyName()=>Key;
  public void Restore(){
  var t=entity.WatchedAttributes.GetTreeAttribute(Key);
@@ -23,8 +24,10 @@ public sealed class WolfStateBehavior : EntityBehavior {
  state.ShelterX=t.GetDouble("shelterX");state.ShelterY=t.GetDouble("shelterY");state.ShelterZ=t.GetDouble("shelterZ");
  }else{
  state.HomeX=entity.Pos.X;state.HomeY=entity.Pos.Y;state.HomeZ=entity.Pos.Z;
- state.HasTerritory=true;
+ state.HasTerritory=false;
  }
+ state.HasTerritory=state.HasShelter;
+ if(t!=null)home.Restore(t);
  Save();
  }
  void Save(){
@@ -35,6 +38,7 @@ public sealed class WolfStateBehavior : EntityBehavior {
  state.GroupId=(entity as EntityAgent)?.HerdId??0;
  var t=entity.WatchedAttributes.GetTreeAttribute(Key);
  if(t==null){t=new TreeAttribute();entity.WatchedAttributes[Key]=t;}
+ home.Save(t);
  t.SetFloat("hunger",state.Hunger);
  t.SetDouble("lastHours",state.LastUpdateHours??0);
  t.SetLong("groupId",state.GroupId);
@@ -47,8 +51,8 @@ public sealed class WolfStateBehavior : EntityBehavior {
  entity.WatchedAttributes.MarkPathDirty(Key);
  }
  public override void OnGameTick(float dt){
- if(gate==null && entity.GetBehavior<Vintagestory.GameContent.EntityBehaviorTaskAI>() is { } ai)gate=new NativeAiGate(entity,ai,perception,profile,state);
- gate?.Tick(dt);elapsed+=dt;if(elapsed>=1){elapsed=0;Save();if(entity.Alive && entity.WatchedAttributes.GetTreeAttribute(Key) is ITreeAttribute t){perception.Update(entity,t,state);entity.WatchedAttributes.MarkPathDirty(Key);}}}
+ if(gate==null && entity.GetBehavior<Vintagestory.GameContent.EntityBehaviorTaskAI>() is { } ai)gate=new NativeAiGate(entity,ai,perception,profile,state,home);
+ gate?.Tick(dt);elapsed+=dt;if(elapsed>=1){elapsed=0;if(entity.Alive&&entity.State==EnumEntityState.Active)home.Update();Save();if(entity.Alive && entity.WatchedAttributes.GetTreeAttribute(Key) is ITreeAttribute t){perception.Update(entity,t,state);entity.WatchedAttributes.MarkPathDirty(Key);}}}
  public override void OnEntityDespawn(EntityDespawnData reason){gate?.Dispose();gate=null;base.OnEntityDespawn(reason);}
  public override void OnEntityReceiveDamage(DamageSource source,ref float damage){
  if(damage<=0)return;
