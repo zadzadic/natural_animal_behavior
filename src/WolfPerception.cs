@@ -28,7 +28,7 @@ public sealed class WolfPerception {
  int hungerBand=-1;
  float previousHealth=1;
 
- public bool AllowsHunt=>Objective==null||Objective.Priority>=6;
+ public bool AllowsHunt=>Objective==null||Objective.Priority>=6||Objective.Response is Response.Observe or Response.Investigate or Response.Play or Response.Wary;
  public Motivation SelectedMotivation {get;private set;}
  public (long Id,Response Response) Selected {get;private set;}
  static int Priority(Decision d)=>d.Response==Response.Flee?1:d.Motivation==Motivation.Defensive?2:d.Motivation==Motivation.ConspecificTerritorial?4:d.Motivation==Motivation.Territorial?5:d.Motivation==Motivation.Predatory?6:7;
@@ -121,7 +121,7 @@ public sealed class WolfPerception {
  continue;
  }
  if(prey&&!provoked){decisions[e.EntityId]=(stage,relation,false,new Decision(Response.Ignore,Motivation.None,0,0));continue;}
- if(!decisions.TryGetValue(e.EntityId,out var previous)||newAggression)
+ if(!decisions.TryGetValue(e.EntityId,out var previous)||newAggression||(!provoked&&encounter.Threat<.5f&&previous.Decision.Response is (Response.Flee or Response.Withdraw)))
  decisions[e.EntityId]=(stage,relation,provoked,BehaviorController.Evaluate(profile,animal,encounter,stage));
  }
  foreach(var id in decisions.Keys.Where(id=>!contacts.ContainsKey(id)).ToArray()){decisions.Remove(id);finished.Remove(id);aggressionEvents.Remove(id);}
@@ -136,7 +136,8 @@ public sealed class WolfPerception {
  else if(!contacts.ContainsKey(o.Id))Release("Sensory memory expired");
  else if(sensed&&e!=null){
  if(o.Response is Response.Flee or Response.Withdraw){
- if(e.Distance>=o.SafeDistance){finished.Add(o.Id);Release("Safe distance reached");}
+ if(!e.Provoked&&e.Threat<.5f){finished.Add(o.Id);Release("No credible threat");}
+ else if(e.Distance>=o.SafeDistance){finished.Add(o.Id);Release("Safe distance reached");}
  }else if((o.Motivation is Motivation.Territorial or Motivation.ConspecificTerritorial)&&!e.InsideTerritory)Release("Intruder left territory");
  else if(decisions.TryGetValue(o.Id,out var d)){
  if(d.Decision.Response==Response.Ignore&&o.Motivation!=Motivation.Predatory)Release("Stimulus no longer relevant");
