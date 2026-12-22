@@ -2,7 +2,7 @@ using System.Numerics;
 namespace NaturalAnimalBehavior;
 public enum SocialStructure { Solitary, Pair, Pack, Herd }
 public enum Relationship { GroupMember, Conspecific, PotentialPrey, Other }
-public enum Motivation { None, ConspecificTerritorial, Territorial, Predatory, Defensive }
+public enum Motivation { None, ConspecificTerritorial, Territorial, Predatory, Defensive, Play }
 public enum Response { Ignore, Observe, Withdraw, Flee, Threaten, Attack, Approach }
 public enum ComfortStage { Critical=1, Discomfort=2, Awareness=3, Indifference=4 }
 public static class ComfortRange {
