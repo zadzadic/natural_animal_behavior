@@ -34,7 +34,8 @@ public sealed class NativeAiGate {
  ai.PathTraverser.Stop();SetMoving(false);
  if(attack!=null){attack.FinishExecute(true);attack=null;}
  }
- void Done(){SetMoving(false);}
+ void Done(){SetMoving(false);perception.PathSucceeded();}
+ void Failed(){SetMoving(false);perception.PathFailed();}
  void Face(Vec3d pos){wolf.Pos.Yaw=(float)Math.Atan2(pos.X-wolf.Pos.X,pos.Z-wolf.Pos.Z);}
  public void Tick(float dt){
  if(!wolf.Alive||wolf.State!=EnumEntityState.Active){Stop();return;}
@@ -46,26 +47,26 @@ public sealed class NativeAiGate {
  }
  elapsed+=dt;wanderDelay-=dt;if(elapsed<1)return;elapsed=0;
  var target=choice.Id==0?null:wolf.World.GetEntityById(choice.Id);
- if(target==null||!target.Alive||target.Pos.Dimension!=wolf.Pos.Dimension||choice.Response==Response.Ignore){
+ if(choice.Id==0||choice.Response==Response.Ignore||!perception.TryPosition(choice.Id,out var pos,out bool sensed)){
  if(moving||wanderDelay>0)return;
  wanderDelay=5+(float)wolf.World.Rand.NextDouble()*10;
  double angle=wolf.World.Rand.NextDouble()*Math.PI*2;
  var dest=new Vec3d(wolf.Pos.X+Math.Sin(angle)*8,wolf.Pos.Y,wolf.Pos.Z+Math.Cos(angle)*8);
  if(!state.Contains(dest.X,dest.Z,profile.HomeRangeRadius))dest=new Vec3d(state.HomeX,state.HomeY,state.HomeZ);
- SetMoving(ai.PathTraverser.NavigateTo(dest,profile.WalkSpeed,.8f,Done,Done,Done,true));
+ SetMoving(ai.PathTraverser.NavigateTo(dest,profile.WalkSpeed,.8f,Done,Failed,Failed,true));
  return;
  }
- var pos=target.Pos.XYZ;
+ 
  double dx=pos.X-wolf.Pos.X,dy=pos.Y-wolf.Pos.Y,dz=pos.Z-wolf.Pos.Z;
  double distance=Math.Sqrt(dx*dx+dy*dy+dz*dz);
  switch(choice.Response){
  case Response.Observe:case Response.Threaten:
  Stop();Face(pos);break;
  case Response.Flee:case Response.Withdraw:
- if(!moving)SetMoving(ai.PathTraverser.FleeFrom(pos,choice.Response==Response.Flee?profile.RunSpeed:profile.WalkSpeed,choice.Response==Response.Flee?24*profile.ComfortMultiplier:12*profile.ComfortMultiplier,Done,Done,Done,true),choice.Response==Response.Flee);
+ if(!moving)SetMoving(ai.PathTraverser.FleeFrom(pos,choice.Response==Response.Flee?profile.RunSpeed:profile.WalkSpeed,perception.Objective?.SafeDistance??24*profile.ComfortMultiplier,Done,Failed,Failed,true),choice.Response==Response.Flee);
  break;
  case Response.Approach:case Response.Attack:
- if(distance<=2&&(choice.Response==Response.Attack||perception.SelectedMotivation==Motivation.Predatory)){
+ if(sensed&&target!=null&&target.Alive&&distance<=2&&(choice.Response==Response.Attack||perception.SelectedMotivation==Motivation.Predatory)){
  Stop();Face(pos);
  // Reuse native melee execution, including hit checks, damage and animation.
  foreach(var task in nativeTasks.Where(t=>t.GetType().Name.Contains("MeleeAttack"))){
@@ -77,9 +78,9 @@ public sealed class NativeAiGate {
  }
  attack=task;attack.StartExecute();break;
  }
- }else if(distance> (choice.Response==Response.Approach&&perception.SelectedMotivation!=Motivation.Predatory?3:1.5)){
- SetMoving(ai.PathTraverser.NavigateTo(pos,choice.Response==Response.Attack?profile.RunSpeed:profile.WalkSpeed,choice.Response==Response.Approach?3:1.5f,Done,Done,Done,true),choice.Response==Response.Attack);
- }else{Stop();Face(pos);}
+ }else if(!moving&&distance> (choice.Response==Response.Approach&&perception.SelectedMotivation!=Motivation.Predatory?3:1.5)){
+ SetMoving(ai.PathTraverser.NavigateTo(pos,choice.Response==Response.Attack?profile.RunSpeed:profile.WalkSpeed,choice.Response==Response.Approach&&perception.SelectedMotivation!=Motivation.Predatory?3:1.5f,Done,Failed,Failed,true),choice.Response==Response.Attack);
+ }else if(!moving){Stop();Face(pos);}
  break;
  }
  }
