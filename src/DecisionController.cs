@@ -7,20 +7,29 @@ public readonly record struct Opportunity(Goal Goal,long Target,Response Action,
 public sealed class DecisionController {
  public Opportunity Current {get;private set;}
  public float Score {get;private set;}
- readonly Dictionary<(Goal,long),float> penalties=new();
  public int Failures {get;private set;}
- public void Failed(){var k=(Current.Goal,Current.Target);penalties[k]=Math.Min(1,penalties.GetValueOrDefault(k)+.18f);Failures++;}
+ public float ObjectiveSeconds {get;private set;}
+ public void Advance(float dt){ObjectiveSeconds+=dt;}
+ public void Failed(){Failures++;}
  public void Succeeded(){Failures=0;}
- public void Select(IEnumerable<Opportunity> options,ITreeAttribute t){
- foreach(var k in penalties.Keys.ToArray()){penalties[k]*=.98f;if(penalties[k]<.01f)penalties.Remove(k);}
- var ranked=options.Select(o=>(o,score:o.Utility-penalties.GetValueOrDefault((o.Goal,o.Target))+(o.Goal==Current.Goal&&o.Target==Current.Target?.08f:0))).OrderByDescending(x=>x.score).ToArray();
+ static float MinimumPersistence(Goal goal)=>goal==Goal.AcquireFood?30f:0f;
+ static float TimePenalty(Goal goal,float seconds,float motivation)=>goal==Goal.AcquireFood?Math.Max(0,seconds-MinimumPersistence(goal))*(.02f-.01f*Math.Clamp(motivation,0,1)):0;
+ public void Select(IEnumerable<Opportunity> options,ITreeAttribute t,float motivation){
+ bool Same(Opportunity o)=>o.Goal==Current.Goal&&o.Target==Current.Target;
+ var ranked=options.Select(o=>(o,score:o.Utility+(Same(o)?.08f-TimePenalty(o.Goal,ObjectiveSeconds,motivation):0))).OrderByDescending(x=>x.score).ToArray();
  if(ranked.Length==0)return;
- var best=ranked[0];bool changed=Current.Goal!=best.o.Goal||Current.Target!=best.o.Target||Current.Action!=best.o.Action;
- Current=best.o;Score=best.score;if(changed)Failures=0;
+ var best=ranked[0];
+ if(ObjectiveSeconds<MinimumPersistence(Current.Goal)&&best.o.Goal!=Goal.Safety){
+ foreach(var candidate in ranked)if(Same(candidate.o)){best=candidate;break;}
+ }
+ bool objectiveChanged=!Same(best.o);
+ bool changed=Current.Goal!=best.o.Goal||Current.Target!=best.o.Target||Current.Action!=best.o.Action;
+ Current=best.o;Score=best.score;if(objectiveChanged){Failures=0;ObjectiveSeconds=0;}
  t.SetString("objective",$"{Current.Goal} #{Current.Target} / {Score:0.00}");
  t.SetString("activeDecision",Current.Action.ToString());
  t.SetString("transition",changed?"Utility selection":"Committed");
  t.SetInt("pathFailures",Failures);
+ t.SetFloat("objectiveSeconds",ObjectiveSeconds);
  t.SetString("decisionSummary",string.Join("\n",ranked.Take(5).Select(x=>$"{x.o.Goal} #{x.o.Target}: {x.score:0.00}")));
  }
 }

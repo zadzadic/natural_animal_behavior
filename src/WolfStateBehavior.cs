@@ -57,7 +57,7 @@ public sealed class WolfStateBehavior : EntityBehavior {
  }
  public override void OnGameTick(float dt){
  if(gate==null && entity.GetBehavior<Vintagestory.GameContent.EntityBehaviorTaskAI>() is { } ai)gate=new NativeAiGate(entity,ai,perception,profile,state,home,Hunt,controller);
- gate?.Tick(dt);elapsed+=dt;if(elapsed>=1){elapsed=0;Save();if(entity.Alive&&entity.State==EnumEntityState.Active&&entity.WatchedAttributes.GetTreeAttribute(Key) is ITreeAttribute t){perception.Update(entity,t,state);controller.Select(Options(),t);Hunt.Update(perception,controller.Current.Goal,controller.Current.Target);home.Update(controller.Current.Goal==Goal.Explore);Save();}}}
+ gate?.Tick(dt);if(entity.Alive&&entity.State==EnumEntityState.Active)controller.Advance(dt);elapsed+=dt;if(elapsed>=1){elapsed=0;Save();if(entity.Alive&&entity.State==EnumEntityState.Active&&entity.WatchedAttributes.GetTreeAttribute(Key) is ITreeAttribute t){perception.Update(entity,t,state);controller.Select(Options(),t,state.Hunger);Hunt.Update(perception,controller.Current.Goal,controller.Current.Target);home.Update(controller.Current.Goal==Goal.Explore);Save();}}}
  IEnumerable<Opportunity> Options(){
  yield return new(Goal.Routine,0,Response.Ignore,.12f,1,.02f,0);
  if(home.Searching)yield return new(Goal.Explore,0,Response.Ignore,(state.HasShelter?.23f:.53f)*(1-state.Hunger)+.12f,1,.12f,0);
