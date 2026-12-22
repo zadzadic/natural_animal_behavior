@@ -8,9 +8,12 @@ public sealed class WolfStateBehavior : EntityBehavior {
  readonly WolfPerception perception;
  NativeAiGate? gate;
  readonly WolfHome home;
+ public WolfHunt Hunt {get;}
+ public float Hunger=>state.Hunger;
+ public void Feed(float amount){state.Feed(amount);entity.WatchedAttributes.SetDouble("lastMealEatenTotalHours",entity.World.Calendar.TotalHours);Save();}
  float elapsed;
  public const string Key="nabState";
- public WolfStateBehavior(Entity entity,SpeciesProfile profile,Familiarity familiarity):base(entity){this.profile=profile;perception=new WolfPerception(profile,familiarity);home=new WolfHome(entity,profile,state);}
+ public WolfStateBehavior(Entity entity,SpeciesProfile profile,Familiarity familiarity):base(entity){this.profile=profile;perception=new WolfPerception(profile,familiarity);home=new WolfHome(entity,profile,state);Hunt=new WolfHunt(entity,state,profile);}
  public override string PropertyName()=>Key;
  public void Restore(){
  var t=entity.WatchedAttributes.GetTreeAttribute(Key);
@@ -38,7 +41,7 @@ public sealed class WolfStateBehavior : EntityBehavior {
  state.GroupId=(entity as EntityAgent)?.HerdId??0;
  var t=entity.WatchedAttributes.GetTreeAttribute(Key);
  if(t==null){t=new TreeAttribute();entity.WatchedAttributes[Key]=t;}
- home.Save(t);
+ home.Save(t);t.SetString("huntStatus",Hunt.Status);
  t.SetFloat("hunger",state.Hunger);
  t.SetDouble("lastHours",state.LastUpdateHours??0);
  t.SetLong("groupId",state.GroupId);
@@ -51,8 +54,8 @@ public sealed class WolfStateBehavior : EntityBehavior {
  entity.WatchedAttributes.MarkPathDirty(Key);
  }
  public override void OnGameTick(float dt){
- if(gate==null && entity.GetBehavior<Vintagestory.GameContent.EntityBehaviorTaskAI>() is { } ai)gate=new NativeAiGate(entity,ai,perception,profile,state,home);
- gate?.Tick(dt);elapsed+=dt;if(elapsed>=1){elapsed=0;if(entity.Alive&&entity.State==EnumEntityState.Active)home.Update(perception.Selected.Id==0);Save();if(entity.Alive && entity.WatchedAttributes.GetTreeAttribute(Key) is ITreeAttribute t){perception.Update(entity,t,state);entity.WatchedAttributes.MarkPathDirty(Key);}}}
+ if(gate==null && entity.GetBehavior<Vintagestory.GameContent.EntityBehaviorTaskAI>() is { } ai)gate=new NativeAiGate(entity,ai,perception,profile,state,home,Hunt);
+ gate?.Tick(dt);elapsed+=dt;if(elapsed>=1){elapsed=0;if(entity.Alive&&entity.State==EnumEntityState.Active){Hunt.Update(perception,perception.Selected.Id==0||perception.SelectedMotivation==Motivation.Play);home.Update(perception.Selected.Id==0&&Hunt.Target==null);}Save();if(entity.Alive && entity.WatchedAttributes.GetTreeAttribute(Key) is ITreeAttribute t){perception.Update(entity,t,state);entity.WatchedAttributes.MarkPathDirty(Key);}}}
  public override void OnEntityDespawn(EntityDespawnData reason){gate?.Dispose();gate=null;base.OnEntityDespawn(reason);}
  public override void OnEntityReceiveDamage(DamageSource source,ref float damage){
  if(damage<=0)return;
