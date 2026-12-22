@@ -68,6 +68,35 @@ public sealed class NativeAiGate {
  void Done(){SetMoving(false);controller.Succeeded();}
  void Failed(){Trace("Navigation failed");pursuitPending=false;SetMoving(false);controller.Failed();}
  void PursuitReached(){if(ai.PathTraverser.Ready&&pursuitDestination!=null)ai.PathTraverser.Retarget();}
+ static readonly System.Reflection.BindingFlags RouteFlags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+ static readonly Dictionary<Type,(System.Reflection.FieldInfo? Points,System.Reflection.FieldInfo? Index)> routeFields=new();
+ Vec3d Intercept(Entity prey){
+ var origin=prey.Pos.XYZ;
+ var traverser=prey.GetBehavior<EntityBehaviorTaskAI>()?.PathTraverser;
+ if(traverser==null||!traverser.Active||!traverser.Ready)return origin;
+ var type=traverser.GetType();
+ if(!routeFields.TryGetValue(type,out var fields)){
+ fields=(type.GetField("waypoints",RouteFlags),type.GetField("waypointToReachIndex",RouteFlags));routeFields[type]=fields;
+ Trace($"Prey route reflection: points={fields.Points!=null} index={fields.Index!=null}");
+ }
+ if(fields.Points?.GetValue(traverser) is not List<Vec3d> points||fields.Index?.GetValue(traverser) is not int index||index<0||index>=points.Count)return origin;
+ double preySpeed=Math.Max(0,traverser.movingSpeed)*50;
+ double wolfSpeed=Math.Max(.01,profile.RunSpeed*1.5f)*50;
+ if(preySpeed<.1)return origin;
+ double remaining=preySpeed*2,travel=0;
+ var previous=origin;
+ var best=origin;
+ for(int i=index;i<points.Count&&remaining>0;i++){
+ var point=points[i];double length=previous.DistanceTo(point);
+ if(length<.01)continue;
+ double step=Math.Min(length,remaining);
+ var candidate=new Vec3d(previous.X+(point.X-previous.X)*step/length,previous.Y+(point.Y-previous.Y)*step/length,previous.Z+(point.Z-previous.Z)*step/length);
+ travel+=step;remaining-=step;
+ if(wolf.Pos.XYZ.DistanceTo(candidate)/wolfSpeed<=travel/preySpeed){return candidate;}
+ best=candidate;previous=point;
+ }
+ return best;
+ }
  void Face(Vec3d pos){wolf.Pos.Yaw=(float)Math.Atan2(pos.X-wolf.Pos.X,pos.Z-wolf.Pos.Z);}
  Vec3d Avoid(Vec3d dest){
  if(!perception.TryWary(out var target))return dest;
@@ -114,8 +143,9 @@ public sealed class NativeAiGate {
  if(!ai.PathTraverser.Ready){Status="Calculating pursuit path";meleeCheck="Waiting for path readiness";return;}
  pursuitPending=false;Trace($"Async path ready, active={ai.PathTraverser.Active}");SetMoving(ai.PathTraverser.Active,true);
  }
- if(chasing&&moving&&ai.PathTraverser.Ready&&perception.TryPosition(choice.Id,out var livePosition,out _)){
- ai.PathTraverser.CurrentTarget?.Set(livePosition.X,livePosition.Y,livePosition.Z);
+ if(chasing&&moving&&ai.PathTraverser.Ready&&perception.TryPosition(choice.Id,out var livePosition,out bool tracked)){
+ var live=wolf.World.GetEntityById(choice.Id);
+ if(tracked&&live!=null&&live.Alive&&wolf.Pos.XYZ.DistanceTo(live.Pos.XYZ)<3) {var p=live.Pos.XYZ;ai.PathTraverser.CurrentTarget?.Set(p.X,p.Y,p.Z);}
  }
  elapsed+=dt;wanderDelay-=dt;if(elapsed<(chasing?.75f:1f))return;elapsed=0;
  if(moving&&!chasing){if(progressPosition!=null&&progressPosition.DistanceTo(wolf.Pos.XYZ)<.2)stalled++;else stalled=0;if(stalled>=3){Stop();stalled=0;controller.Failed();Status="Stalled path: retrying";}}else stalled=0;
@@ -157,6 +187,7 @@ public sealed class NativeAiGate {
  if(mode!="Running"||moving)break;
  }
  if(chasing&&distance>.35){
+ if(sensed&&target!=null&&target.Alive)pos=wolf.Pos.XYZ.DistanceTo(target.Pos.XYZ)<3?target.Pos.XYZ:Intercept(target);
  if(!ai.PathTraverser.Ready&&pursuitPending)return;
  if(!moving){
  pursuitDestination=pos.Clone();pathUpdateTime=0;pursuitPending=true;
