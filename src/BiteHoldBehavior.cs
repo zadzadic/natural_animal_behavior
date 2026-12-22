@@ -13,7 +13,7 @@ public sealed class BiteHoldBehavior : EntityBehavior {
  public bool HeldBy(Entity attacker)=>holders.ContainsKey(attacker.EntityId);
  public void Release(Entity attacker){holders.Remove(attacker.EntityId);expected.Remove(attacker.EntityId);if(holders.Count==0)entity.Stats.Remove("walkspeed","nabhold");}
  public override void OnEntityReceiveDamage(DamageSource source,ref float damage){
- if(damage<=0||source.CauseEntity is not {} attacker)return;
+ if(damage<=0||(source.CauseEntity??source.SourceEntity) is not {} attacker)return;
  if(expected.Remove(attacker.EntityId,out var pending)&&pending.Until>=entity.World.ElapsedMilliseconds)pending.Hit();
  }
  public override void OnGameTick(float dt){
