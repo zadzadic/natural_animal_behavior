@@ -19,6 +19,8 @@ public static class ComfortRange {
 public sealed class SpeciesProfile {
  public string Code {get;set;} = "wolf";
  public SocialStructure SocialStructure {get;set;} = SocialStructure.Pack;
+ public float ChunkExplorationHours {get;set;}=1;
+ public float PermanentShelterQuality {get;set;}=.7f;
  public float MinimumShelter {get;set;}=.35f;
  public float MinimumHabitat {get;set;}=.5f;
  public float PreyPerWolf {get;set;}=2;
