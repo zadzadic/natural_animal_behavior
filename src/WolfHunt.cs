@@ -10,7 +10,7 @@ public sealed class WolfHunt {
  public bool Pursuing {get;private set;}
  public bool Searching {get;private set;}
  public string Status {get;private set;}="Idle";
- long started,chase,cooldown,lastTarget; Vec3d? origin;
+ long started,chase,cooldown,lastTarget,lastDetected; Vec3d? origin;
  public WolfHunt(Entity wolf,AnimalState state,SpeciesProfile p){this.wolf=wolf;this.state=state;this.p=p;}
  static double Size(Entity e)=>e.CollisionBox.XSize*e.CollisionBox.YSize*e.CollisionBox.ZSize;
  public static bool Eligible(Entity wolf,Entity e,SpeciesProfile p){
@@ -26,7 +26,7 @@ public sealed class WolfHunt {
  }
  public bool CanJoin(long targetId)=>wolf.World.ElapsedMilliseconds>=cooldown&&available&&(targetId==0||Target==null||Target.EntityId==targetId);
  bool available=true;
- public void End(){if(Target!=null)lastTarget=Target.EntityId;Target=null;Destination=null;Pursuing=false;cooldown=wolf.World.ElapsedMilliseconds+60000;}
+ public void End(){if(Target!=null)lastTarget=Target.EntityId;Target=null;Destination=null;Pursuing=false;cooldown=wolf.World.ElapsedMilliseconds+(long)(60000-45000*state.Hunger);}
  public IEnumerable<long> SharedTargets()=>wolf.World.GetEntitiesAround(wolf.Pos.XYZ,64,64,e=>e.Alive&&e.EntityId!=wolf.EntityId&&e.Pos.Dimension==wolf.Pos.Dimension&&e is EntityAgent ag&&state.GroupId!=0&&ag.HerdId==state.GroupId&&e.Code.Path.StartsWith(p.Code)).Select(e=>e.GetBehavior<WolfStateBehavior>()?.Hunt.Target).Where(e=>e!=null&&e.Alive).Select(e=>e!.EntityId).Distinct();
  public float CooperationBenefit(long id)=>SharedTargets().Contains(id)?.65f:0;
  public void Update(WolfPerception senses,Goal goal,long selectedTarget){
@@ -43,12 +43,13 @@ public sealed class WolfHunt {
 
  Target=selectedTarget==0?null:wolf.World.GetEntityById(selectedTarget);
  if(Target==null){lastTarget=0;Searching=true;Status="Searching: no detected eligible prey";if(Destination==null||wolf.Pos.XYZ.DistanceTo(Destination)<2||now-started>10000){double a=wolf.World.Rand.NextDouble()*Math.PI*2;Destination=new Vec3d(wolf.Pos.X+16*Math.Cos(a),wolf.Pos.Y,wolf.Pos.Z+16*Math.Sin(a));started=now;}return;}
- started=now;origin=wolf.Pos.XYZ;Pursuing=false;
+ started=lastDetected=now;origin=wolf.Pos.XYZ;Pursuing=false;
  }
  if(!Eligible(wolf,Target,p)){End();Status="Prey exceeds available pack size";return;}
- if(now-started>60000||origin!.DistanceTo(wolf.Pos.XYZ)>100||Pursuing&&now-chase>30000){End();return;}
- var target=Target.Pos.XYZ;
- if(!senses.TryPosition(Target.EntityId,out _,out bool detected)||!detected){if(now-started>15000){End();return;}}
+ if(now-started>60000+120000*state.Hunger||origin!.DistanceTo(wolf.Pos.XYZ)>100+150*state.Hunger||Pursuing&&now-chase>30000+90000*state.Hunger){End();Status="Pursuit effort limit";return;}
+ if(!senses.TryPosition(Target.EntityId,out var target,out bool detected)){End();Status="Prey memory lost";return;}
+ if(detected)lastDetected=now;
+ if(now-lastDetected>15000+15000*state.Hunger){End();Status="Prey contact lost";return;}
  if(!Pursuing){
  var participants=pack.Where(e=>e.EntityId==wolf.EntityId||e.GetBehavior<WolfStateBehavior>()?.Hunt.Target?.EntityId==Target.EntityId).ToArray();
  int index=Array.FindIndex(participants,e=>e.EntityId==wolf.EntityId);
