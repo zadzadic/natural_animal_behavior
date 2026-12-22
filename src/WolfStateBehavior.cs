@@ -6,6 +6,7 @@ public sealed class WolfStateBehavior : EntityBehavior {
  readonly SpeciesProfile profile;
  readonly AnimalState state=new();
  readonly WolfPerception perception;
+ NativeAiGate? gate;
  float elapsed;
  public const string Key="nabState";
  public WolfStateBehavior(Entity entity,SpeciesProfile profile):base(entity){this.profile=profile;perception=new WolfPerception(profile);}
@@ -45,7 +46,10 @@ public sealed class WolfStateBehavior : EntityBehavior {
  t.SetFloat("vision",profile.VisionRange);t.SetFloat("hearing",profile.HearingRange);t.SetFloat("smell",profile.SmellRange);t.SetFloat("fov",profile.FieldOfView);
  entity.WatchedAttributes.MarkPathDirty(Key);
  }
- public override void OnGameTick(float dt){elapsed+=dt;if(elapsed>=1){elapsed=0;Save();if(entity.Alive && entity.WatchedAttributes.GetTreeAttribute(Key) is ITreeAttribute t){perception.Update(entity,t,state);entity.WatchedAttributes.MarkPathDirty(Key);}}}
+ public override void OnGameTick(float dt){
+ if(gate==null && entity.GetBehavior<Vintagestory.GameContent.EntityBehaviorTaskAI>() is { } ai)gate=new NativeAiGate(ai,perception);
+ gate?.Tick();elapsed+=dt;if(elapsed>=1){elapsed=0;Save();if(entity.Alive && entity.WatchedAttributes.GetTreeAttribute(Key) is ITreeAttribute t){perception.Update(entity,t,state);entity.WatchedAttributes.MarkPathDirty(Key);}}}
+ public override void OnEntityDespawn(EntityDespawnData reason){gate?.Dispose();gate=null;base.OnEntityDespawn(reason);}
  public override void OnEntityReceiveDamage(DamageSource source,ref float damage){
  if(damage<=0)return;
  var attacker=source.CauseEntity;
