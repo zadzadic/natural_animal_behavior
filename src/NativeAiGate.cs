@@ -56,15 +56,19 @@ public sealed class NativeAiGate {
  if(!moving)moving=ai.PathTraverser.FleeFrom(pos,choice.Response==Response.Flee?profile.RunSpeed:profile.WalkSpeed,choice.Response==Response.Flee?24*profile.ComfortMultiplier:12*profile.ComfortMultiplier,Done,Done);
  break;
  case Response.Approach:case Response.Attack:
- if(distance<=2&&choice.Response==Response.Attack){
+ if(distance<=2&&(choice.Response==Response.Attack||perception.SelectedMotivation==Motivation.Predatory)){
  Stop();Face(pos);
  // Reuse native melee execution, including hit checks, damage and animation.
  foreach(var task in nativeTasks.Where(t=>t.GetType().Name.Contains("MeleeAttack"))){
  if(task is AiTaskBaseTargetable legacy)legacy.targetEntity=target;
- else continue;
+ else {
+ var field=typeof(AiTaskBaseTargetableR).GetField("targetEntity",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.NonPublic);
+ if(field==null||task is not AiTaskBaseTargetableR)continue;
+ field.SetValue(task,target);
+ }
  attack=task;attack.StartExecute();break;
  }
- }else if(distance> (choice.Response==Response.Approach?3:1.5)){
+ }else if(distance> (choice.Response==Response.Approach&&perception.SelectedMotivation!=Motivation.Predatory?3:1.5)){
  moving=ai.PathTraverser.NavigateTo(pos,choice.Response==Response.Attack?profile.RunSpeed:profile.WalkSpeed,choice.Response==Response.Approach?3:1.5f,Done,Done);
  }else{Stop();Face(pos);}
  break;
