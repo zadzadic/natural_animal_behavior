@@ -12,11 +12,24 @@ public sealed class WolfHunt {
  public string Status {get;private set;}="Idle";
  long started,chase,cooldown,lastTarget; Vec3d? origin;
  public WolfHunt(Entity wolf,AnimalState state,SpeciesProfile p){this.wolf=wolf;this.state=state;this.p=p;}
- public static bool Eligible(Entity wolf,Entity e,SpeciesProfile p)=>e is EntityAgent&&e is not EntityPlayer&&e.EntityId!=wolf.EntityId&&!e.Code.Path.StartsWith(p.Code)&&(p.PreyCodes.Any(c=>c.EndsWith("*")?e.Code.Path.StartsWith(c.TrimEnd('*')):e.Code.Path==c)||e.GetBehavior<EntityBehaviorHarvestable>()!=null&&!e.Code.Path.Contains("bear"))&&e.CollisionBox.XSize*e.CollisionBox.YSize*e.CollisionBox.ZSize<=wolf.CollisionBox.XSize*wolf.CollisionBox.YSize*wolf.CollisionBox.ZSize*1.1;
+ static double Size(Entity e)=>e.CollisionBox.XSize*e.CollisionBox.YSize*e.CollisionBox.ZSize;
+ public static bool Eligible(Entity wolf,Entity e,SpeciesProfile p){
+ if(e is not EntityAgent||e is EntityPlayer||e.EntityId==wolf.EntityId||e.Code.Path.StartsWith(p.Code)||e.GetBehavior<EntityBehaviorHarvestable>()==null)return false;
+ double capacity=Size(wolf);
+ if(wolf is EntityAgent w&&w.HerdId!=0){
+ foreach(var member in wolf.World.GetEntitiesAround(wolf.Pos.XYZ,64,64,m=>m.Alive&&m.EntityId!=wolf.EntityId&&m.Pos.Dimension==wolf.Pos.Dimension&&m is EntityAgent ag&&ag.HerdId==w.HerdId&&m.Code.Path.StartsWith(p.Code))){
+ var behavior=member.GetBehavior<WolfStateBehavior>();
+ if(behavior!=null&&behavior.Hunt.CanJoin(e.EntityId))capacity+=Size(member);
+ }
+ }
+ return Size(e)<capacity;
+ }
+ public bool CanJoin(long targetId)=>wolf.World.ElapsedMilliseconds>=cooldown&&available&&(Target==null||Target.EntityId==targetId);
+ bool available=true;
  public void End(){if(Target!=null)lastTarget=Target.EntityId;Target=null;Destination=null;Pursuing=false;cooldown=wolf.World.ElapsedMilliseconds+60000;}
  public void Update(WolfPerception senses,bool allowed){
  long now=wolf.World.ElapsedMilliseconds;
- Searching=false;
+ Searching=false;available=allowed;
  if(!allowed){if(Target!=null)End();Status="Blocked by higher priority objective";return;}
  var pack=wolf.World.GetEntitiesAround(wolf.Pos.XYZ,64,64,e=>e.Alive&&e.Pos.Dimension==wolf.Pos.Dimension&&e is EntityAgent ag&&state.GroupId!=0&&ag.HerdId==state.GroupId&&e.Code.Path.StartsWith(p.Code)).Append(wolf).DistinctBy(e=>e.EntityId).OrderBy(e=>e.EntityId).ToArray();
  if(Target!=null&&!Target.Alive){Feed(Target,pack);End();return;}
@@ -28,6 +41,7 @@ public sealed class WolfHunt {
  if(Target==null){lastTarget=0;Searching=true;Status="Searching: no detected eligible prey";if(Destination==null||wolf.Pos.XYZ.DistanceTo(Destination)<2||now-started>10000){double a=wolf.World.Rand.NextDouble()*Math.PI*2;Destination=new Vec3d(wolf.Pos.X+16*Math.Cos(a),wolf.Pos.Y,wolf.Pos.Z+16*Math.Sin(a));started=now;}return;}
  started=now;origin=wolf.Pos.XYZ;Pursuing=false;
  }
+ if(!Eligible(wolf,Target,p)){End();Status="Prey exceeds available pack size";return;}
  if(now-started>60000||origin!.DistanceTo(wolf.Pos.XYZ)>100||Pursuing&&now-chase>30000){End();return;}
  var target=Target.Pos.XYZ;
  if(!senses.TryPosition(Target.EntityId,out _,out bool detected)||!detected){if(now-started>15000){End();return;}}
