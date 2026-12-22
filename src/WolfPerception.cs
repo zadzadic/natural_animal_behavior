@@ -72,7 +72,7 @@ public sealed class WolfPerception {
  foreach(var e in wolf.World.GetEntitiesAround(wolf.Pos.XYZ,radius,radius,e=>(e is EntityAgent||NoiseBehavior.Active(e))&&e.Alive&&e.IsInteractable&&e.EntityId!=wolf.EntityId&&e.Pos.Dimension==wolf.Pos.Dimension)){
  var pos=Position(e);float distance=Vector3.Distance(origin,pos);if(distance>radius)continue;
  var opacity=Trace(wolf,origin,pos).ToArray();
- float scent=1,sound=1;foreach(float o in opacity){scent*=1-.8f*o;sound*=1-.45f*o;}
+ float scent=1,sound=1;foreach(float obstruction in opacity){scent*=1-.8f*obstruction;sound*=1-.45f*obstruction;}
  float light=Math.Clamp(wolf.World.BlockAccessor.GetLightLevel(e.Pos.AsBlockPos,EnumLightLevelType.MaxLight)/22f,0,1);
  float sight=Perception.Vision(profile,origin,forward,pos,light,opacity);
  float smell=e is EntityAgent?Perception.Smell(profile,origin,pos,wind,1,scent):0;
