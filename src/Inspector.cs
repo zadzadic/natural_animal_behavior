@@ -40,7 +40,7 @@ public sealed class Inspector : GuiDialog, IRenderer {
  }
  if(target!=null && (!target.Alive || api.World.GetEntityById(target.EntityId)==null)){target=null;locked=false;}
  var health=target?.WatchedAttributes.GetTreeAttribute("health");
- string info=target==null?"Look at a wolf":$"{target.Code.Path} | ID {target.EntityId}\nHealth: {health?.GetFloat("currenthealth") ?? 0:0.0}/{health?.GetFloat("maxhealth") ?? 0:0.0}\nVision: {profile.VisionRange} m | Hearing: {profile.HearingRange} m\nSmell: {profile.SmellRange} m\nBehavior: NAB task gating";
+ string info=target==null?"Look at a wolf":$"{target.Code.Path} | ID {target.EntityId}\nHealth: {health?.GetFloat("currenthealth") ?? 0:0.0}/{health?.GetFloat("maxhealth") ?? 0:0.0}\nVision: {profile.VisionRange} m | Hearing: {profile.HearingRange} m\nSmell: {profile.SmellRange} m\nBehavior: NAB task executor";
  var state=target?.WatchedAttributes.GetTreeAttribute(WolfStateBehavior.Key);
  if(state!=null)info+=$"\nHunger: {state.GetFloat("hunger"):P0}\nGroup: {state.GetLong("groupId")}\nHome: {state.GetDouble("homeX"):0}, {state.GetDouble("homeY"):0}, {state.GetDouble("homeZ"):0}\nShelter: {(state.GetBool("hasShelter")?"Assigned":"Unassigned")}\nLast aggressor: {state.GetLong("lastAggressor")}";
  else if(target!=null)info+="\nNAB state unavailable";
