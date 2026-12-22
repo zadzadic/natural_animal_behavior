@@ -19,6 +19,7 @@ public static class ComfortRange {
 public sealed class SpeciesProfile {
  public string Code {get;set;} = "wolf";
  public SocialStructure SocialStructure {get;set;} = SocialStructure.Pack;
+ public float MeatHungerRestored {get;set;}=.25f;
  public int HabituationThreshold {get;set;}=20;
  public float ChunkExplorationHours {get;set;}=1;
  public float PermanentShelterQuality {get;set;}=.7f;
@@ -53,7 +54,7 @@ public sealed class SpeciesProfile {
  public float SmellRange {get;set;}=16;
  public float HearingRange {get;set;}=48;
  public float NightVision {get;set;}=.65f;
- public string[] PreyCodes {get;set;}=["hare-*","deer-*","sheep-*","goat-*","chicken-*"];
+ public string[] PreyCodes {get;set;}=["hare-*","deer-*","sheep-*","goat-*","chicken-*","pig-*","boar-*","rabbit-*"];
 }
 public sealed class AnimalState {
  public long EntityId {get;set;} public long GroupId {get;set;}
