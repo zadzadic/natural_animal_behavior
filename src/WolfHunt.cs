@@ -31,10 +31,11 @@ public sealed class WolfHunt {
  }
  return size;
  }
+ static bool IsMeat(string code)=>code.Contains("meat")||code.Contains("poultry");
  public static float MeatYield(Entity e){
  double total=0;
  foreach(var drop in Drops(e)){
- if(!DropCode(drop).Contains("meat"))continue;
+ if(!IsMeat(DropCode(drop)))continue;
  var quantity=Member(drop,"Quantity");
  var avg=Member(quantity,"avg")??Member(quantity,"Avg");
  if(avg is IConvertible value)total+=Math.Max(0,value.ToDouble(System.Globalization.CultureInfo.InvariantCulture));
@@ -55,7 +56,7 @@ public sealed class WolfHunt {
  return max;
  }
  public static bool Eligible(Entity wolf,Entity e,SpeciesProfile p){
- if(e is not EntityAgent||e is EntityPlayer||e.EntityId==wolf.EntityId||e.Code.Path.StartsWith(p.Code)||e.GetBehavior<EntityBehaviorHarvestable>()==null||MeatYield(e)<=0)return false;
+ if(e is not EntityAgent||e is EntityPlayer||e.EntityId==wolf.EntityId||e.Code.Path.StartsWith(p.Code)||e.GetBehavior<EntityBehaviorHarvestable>()==null||(wolf.GetBehavior<WolfStateBehavior>()?.Hunger<1f&&MeatYield(e)<=0))return false;
  return Size(e)<=Capacity(wolf,e.EntityId,p);
  }
  static double Capacity(Entity wolf,long target,SpeciesProfile p){
@@ -131,7 +132,7 @@ public sealed class WolfHunt {
  var eaters=pack.Where(e=>e.Pos.XYZ.DistanceTo(prey.Pos.XYZ)<=16&&e.GetBehavior<WolfStateBehavior>()?.Hunt.Target?.EntityId==prey.EntityId).Select(e=>e.GetBehavior<WolfStateBehavior>()!).ToArray();
  if(eaters.Length==0)return;
  for(int i=0;i<harvest.Inventory.Count;i++){
- var slot=harvest.Inventory[i];if(slot.Itemstack is not {} stack||!stack.Collectible.Code.Path.Contains("meat"))continue;
+ var slot=harvest.Inventory[i];if(slot.Itemstack is not {} stack||!IsMeat(stack.Collectible.Code.Path))continue;
  while(stack.StackSize>0){
  var eater=eaters.OrderByDescending(e=>e.Hunger).FirstOrDefault(e=>e.Hunger>.001f);if(eater==null)break;
  eater.Feed(p.MeatHungerRestored);stack.StackSize--;

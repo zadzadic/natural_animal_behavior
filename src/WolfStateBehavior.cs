@@ -60,6 +60,11 @@ public sealed class WolfStateBehavior : EntityBehavior {
  if(gate==null && entity.GetBehavior<Vintagestory.GameContent.EntityBehaviorTaskAI>() is { } ai)gate=new NativeAiGate(entity,ai,perception,profile,state,home,Hunt,controller);
  gate?.Tick(dt);if(entity.Alive&&entity.State==EnumEntityState.Active)controller.Advance(dt);elapsed+=dt;if(elapsed>=1){elapsed=0;Save();if(entity.Alive&&entity.State==EnumEntityState.Active&&entity.WatchedAttributes.GetTreeAttribute(Key) is ITreeAttribute t){perception.Update(entity,t,state);controller.Select(Options(),t,state.Hunger);Hunt.Update(perception,controller.Current.Goal,controller.Current.Target);home.Update(controller.Current.Goal==Goal.Explore);Save();}}}
  IEnumerable<Opportunity> Options(){
+ if(state.Hunger>=1f){
+ var nearest=perception.Encounters.Where(e=>e.Relationship==Relationship.PotentialPrey&&Hunt.CanJoin(e.TargetId)&&entity.World.GetEntityById(e.TargetId) is {Alive:true}).OrderBy(e=>e.Distance).FirstOrDefault();
+ if(nearest!=null){yield return new(Goal.AcquireFood,nearest.TargetId,Response.Attack,2f,1,0,0);yield break;}
+ }
+
  yield return new(Goal.Routine,0,Response.Ignore,.12f,1,.02f,0);
  if(home.Searching)yield return new(Goal.Explore,0,Response.Ignore,(state.HasShelter?.23f:.53f)*(1-state.Hunger)+.12f,1,.12f,0);
  if(Hunt.CanJoin(0))yield return new(Goal.SearchFood,0,Response.Ignore,.65f*state.Hunger*state.Hunger,1,.12f,0);
