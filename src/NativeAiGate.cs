@@ -55,7 +55,7 @@ public sealed class NativeAiGate {
  var choice=perception.Selected;
  long currentHunt=hunt.Target?.EntityId??0;
  if(currentHunt!=huntId||huntRun!=hunt.Pursuing){Stop();huntId=currentHunt;huntRun=hunt.Pursuing;elapsed=1;}
- if(currentHunt!=0&&(choice.Id==0||perception.SelectedMotivation==Motivation.Play)&&hunt.Pursuing)choice=(currentHunt,Response.Attack);
+ if(perception.AllowsHunt&&(currentHunt!=0||hunt.Searching))choice=currentHunt!=0&&hunt.Pursuing?(currentHunt,Response.Attack):(0,Response.Ignore);
  if(choice.Id!=lastId||choice.Response!=lastResponse){Stop();elapsed=1;lastId=choice.Id;lastResponse=choice.Response;}
  if(attack!=null){
  if(!attack.ContinueExecute(dt)){attack.FinishExecute(false);attack=null;}
@@ -64,7 +64,7 @@ public sealed class NativeAiGate {
  elapsed+=dt;wanderDelay-=dt;if(elapsed<1)return;elapsed=0;
  var target=choice.Id==0?null:wolf.World.GetEntityById(choice.Id);
  if(choice.Id==0||choice.Response==Response.Ignore||!perception.TryPosition(choice.Id,out var pos,out bool sensed)){
- if(hunt.Target!=null&&hunt.Destination is {} hunting){if(!moving)SetMoving(ai.PathTraverser.NavigateTo(hunting,profile.WalkSpeed,1f,Done,Failed,Failed,true));return;}
+ if(perception.AllowsHunt&&(hunt.Target!=null||hunt.Searching)&&hunt.Destination is {} hunting){if(!moving)SetMoving(ai.PathTraverser.NavigateTo(hunting,profile.WalkSpeed,1f,Done,Failed,Failed,true));return;}
  if(moving||wanderDelay>0)return;
  if(home.Searching){if(home.Destination is {} destination){wanderDelay=2;bool started=ai.PathTraverser.NavigateTo(Avoid(destination),profile.WalkSpeed,.8f,()=>{SetMoving(false);home.Arrived();},()=>{SetMoving(false);home.Failed();},()=>{SetMoving(false);home.Failed();},true);SetMoving(started);if(!started)home.Failed();}return;}
  wanderDelay=5+(float)wolf.World.Rand.NextDouble()*10;
