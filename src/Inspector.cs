@@ -10,9 +10,10 @@ public sealed class Inspector : GuiDialog, IRenderer {
  Entity? target;
  bool locked, visuals;
  float elapsed;
+ bool altWasHeld;
  bool AltHeld => api.Input.KeyboardKeyStateRaw[(int)GlKeys.AltLeft] || api.Input.KeyboardKeyStateRaw[(int)GlKeys.AltRight];
  public override EnumDialogType DialogType => EnumDialogType.HUD;
- public override bool Focusable => false;
+ public override bool Focusable => AltHeld;
  public override bool PrefersUngrabbedMouse => false;
  public override bool DisableMouseGrab => AltHeld;
  public override bool ShouldReceiveMouseEvents()=>IsOpened() && AltHeld;
@@ -46,9 +47,15 @@ public sealed class Inspector : GuiDialog, IRenderer {
  SingleComposer.GetDynamicText("info").SetNewText(info+$"\nLock: {(locked?"ON":"OFF")} | Visuals: {(visuals?"ON":"OFF")}");
  }
  public override void OnGuiOpened(){base.OnGuiOpened();Refresh();}
- public override void OnGuiClosed(){base.OnGuiClosed();target=null;locked=false;}
+ public override void OnGuiClosed(){base.OnGuiClosed();target=null;locked=false;altWasHeld=false;}
  public void OnRenderFrame(float dt,EnumRenderStage stage){
  if(!IsOpened())return;
+ bool alt=AltHeld;
+ if(alt!=altWasHeld){
+ altWasHeld=alt;
+ if(alt)api.Gui.RequestFocus(this);
+ else UnFocus();
+ }
  elapsed+=dt;if(elapsed>=1){elapsed=0;Refresh();}
  if(!visuals||target==null)return;
  var p=target.Pos; var origin=p.AsBlockPos;
