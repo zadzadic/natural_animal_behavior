@@ -8,6 +8,11 @@ public sealed class WolfPerception {
  sealed record Contact(long Id,string Code,Vector3 Position,float Sight,float Smell,float Hearing,double LastSeen,float Memory);
  readonly Dictionary<long,Contact> contacts=new();
  readonly SpeciesProfile profile;
+ readonly Familiarity familiarity;
+ sealed record Visit(string Player,long Pack,double Start,bool Hostile);
+ readonly Dictionary<long,Visit> visits=new();
+ readonly HashSet<long> finished=new();
+ public bool TryWary(out Vec3d pos){foreach(var d in decisions)if(d.Value.Decision.Response==Response.Wary&&TryPosition(d.Key,out pos,out bool sensed)&&sensed)return true;pos=new Vec3d();return false;}
  public sealed record ActiveObjective(long Id,Motivation Motivation,int Priority,Response Response,double Started,float SafeDistance);
  public ActiveObjective? Objective {get;private set;}
  public string Transition {get;private set;}="Initial";
@@ -27,7 +32,7 @@ public sealed class WolfPerception {
  public (long Id,Response Response) Selected {get;private set;}
  static int Priority(Decision d)=>d.Response==Response.Flee?1:d.Motivation==Motivation.Defensive?2:d.Motivation==Motivation.ConspecificTerritorial?4:d.Motivation==Motivation.Territorial?5:d.Motivation==Motivation.Predatory?6:7;
  readonly Dictionary<long,(ComfortStage Stage,Relationship Relation,bool Provoked,Decision Decision)> decisions=new();
- public WolfPerception(SpeciesProfile profile){this.profile=profile;}
+ public WolfPerception(SpeciesProfile profile,Familiarity familiarity){this.profile=profile;this.familiarity=familiarity;}
  static Vector3 Position(Entity e)=>new((float)e.Pos.X,(float)e.Pos.Y+.65f,(float)e.Pos.Z);
  static float Opacity(Block b){
  string c=b.Code.Path;
@@ -94,12 +99,34 @@ public sealed class WolfPerception {
  double aggression=provoked?state.GetDouble("lastAggressionHours"):0;
  bool newAggression=provoked&&(!aggressionEvents.TryGetValue(e.EntityId,out var oldAggression)||oldAggression!=aggression);
  aggressionEvents[e.EntityId]=aggression;
- if(newAggression)blocked.Remove(e.EntityId);
- if(!decisions.TryGetValue(e.EntityId,out var previous)||previous.Stage!=stage||previous.Relation!=relation||previous.Provoked!=provoked||newAggression||needChanged)
+ if(newAggression){blocked.Remove(e.EntityId);finished.Remove(e.EntityId);}
+ if(e is EntityPlayer player){
+ string uid=player.PlayerUID;
+ int score=familiarity.Effective(wolf.EntityId,animal.GroupId,uid);
+ if(!visits.ContainsKey(e.EntityId)&&stage!=ComfortStage.Indifference)visits[e.EntityId]=new(uid,animal.GroupId,now,false);
+ if(newAggression){familiarity.Record(wolf.EntityId,animal.GroupId,uid,false);if(visits.TryGetValue(e.EntityId,out var visit))visits[e.EntityId]=visit with{Hostile=true};}
+ if(!decisions.ContainsKey(e.EntityId)||newAggression){
+ var d=BehaviorController.Evaluate(profile,animal,encounter,stage);
+ if(!provoked&&stage!=ComfortStage.Indifference){
+ float trust=Math.Clamp(score/(float)Math.Max(1,profile.HabituationThreshold),0,1);
+ double roll=wolf.World.Rand.NextDouble();
+ if(score>=profile.HabituationThreshold||d.Motivation==Motivation.None||roll<trust){
+ var response=roll<.15*trust?Response.Play:roll<.05+.35*trust?Response.Investigate:roll<.15+.8*trust?Response.Ignore:Response.Wary;
+ d=new Decision(response,response==Response.Play?Motivation.Play:Motivation.None,0,0);
+ }else if(d.Response==Response.Observe)d=d with{Response=Response.Wary};
+ }
+ if(stage!=ComfortStage.Indifference||provoked)decisions[e.EntityId]=(stage,relation,provoked,d);
+ }
+ continue;
+ }
+ if(!decisions.TryGetValue(e.EntityId,out var previous)||newAggression)
  decisions[e.EntityId]=(stage,relation,provoked,BehaviorController.Evaluate(profile,animal,encounter,stage));
  }
- foreach(var id in decisions.Keys.Where(id=>!seen.Contains(id)).ToArray())decisions.Remove(id);
- var candidates=decisions.Where(x=>x.Value.Decision.Response!=Response.Ignore&&!blocked.ContainsKey(x.Key)).OrderBy(x=>Priority(x.Value.Decision)).ThenBy(x=>x.Value.Stage).ThenBy(x=>x.Key==Selected.Id?0:1).ToArray();
+ foreach(var id in decisions.Keys.Where(id=>!contacts.ContainsKey(id)).ToArray()){decisions.Remove(id);finished.Remove(id);aggressionEvents.Remove(id);}
+ foreach(var id in visits.Keys.Where(id=>!contacts.ContainsKey(id)).ToArray()){var v=visits[id];if(!v.Hostile&&now-v.Start>=.25)familiarity.Record(wolf.EntityId,v.Pack,v.Player,true);visits.Remove(id);}
+ if(Objective is {} playful&&(playful.Response is Response.Investigate or Response.Play)&&(needChanged||now-playful.Started>.1)){finished.Add(playful.Id);Release("Investigation complete");}
+
+ var candidates=decisions.Where(x=>x.Value.Decision.Response!=Response.Ignore&&x.Value.Decision.Response!=Response.Wary&&seen.Contains(x.Key)&&!finished.Contains(x.Key)&&!blocked.ContainsKey(x.Key)).OrderBy(x=>Priority(x.Value.Decision)).ThenBy(x=>x.Value.Stage).ThenBy(x=>x.Key==Selected.Id?0:1).ToArray();
  if(Objective is {} o){
  var entity=wolf.World.GetEntityById(o.Id);
  bool sensed=encounters.TryGetValue(o.Id,out var e);
@@ -107,12 +134,12 @@ public sealed class WolfPerception {
  else if(!contacts.ContainsKey(o.Id))Release("Sensory memory expired");
  else if(sensed&&e!=null){
  if(o.Response is Response.Flee or Response.Withdraw){
- if(e.Distance>=o.SafeDistance)Release("Safe distance reached");
+ if(e.Distance>=o.SafeDistance){finished.Add(o.Id);Release("Safe distance reached");}
  }else if((o.Motivation is Motivation.Territorial or Motivation.ConspecificTerritorial)&&!e.InsideTerritory)Release("Intruder left territory");
  else if(decisions.TryGetValue(o.Id,out var d)){
  if(d.Decision.Response==Response.Ignore&&o.Motivation!=Motivation.Predatory)Release("Stimulus no longer relevant");
  else if(d.Decision.Response!=Response.Ignore&&d.Decision.Response!=o.Response){
- Objective=o with{Response=d.Decision.Response,Priority=Priority(d.Decision),SafeDistance=(d.Decision.Response==Response.Flee?24:12)*ComfortRange.Multiplier(profile,e)*(1+profile.ComfortExitMargin)};
+ Objective=o with{Response=d.Decision.Response,Motivation=d.Decision.Motivation,Priority=Priority(d.Decision),SafeDistance=(d.Decision.Response==Response.Flee?24:12)*ComfortRange.Multiplier(profile,e)*(1+profile.ComfortExitMargin)};
  Transition="Response changed";
  }
  }
