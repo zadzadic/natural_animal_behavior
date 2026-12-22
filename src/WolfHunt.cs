@@ -19,8 +19,8 @@ public sealed class WolfHunt {
  var pack=wolf.World.GetEntitiesAround(wolf.Pos.XYZ,64,64,e=>e.Alive&&e.Pos.Dimension==wolf.Pos.Dimension&&e is EntityAgent ag&&state.GroupId!=0&&ag.HerdId==state.GroupId&&e.Code.Path.StartsWith(p.Code)).Append(wolf).DistinctBy(e=>e.EntityId).OrderBy(e=>e.EntityId).ToArray();
  if(Target!=null&&!Target.Alive){Feed(Target,pack);End();return;}
  if(Target==null){
- if(now<cooldown||state.Hunger<.25f)return;
  var shared=pack.Select(e=>e.GetBehavior<WolfStateBehavior>()?.Hunt.Target).FirstOrDefault(e=>e!=null&&e.Alive);
+ if(now<cooldown||(shared==null&&state.Hunger<.25f))return;
  Target=shared??wolf.World.GetEntitiesAround(wolf.Pos.XYZ,64,64,e=>e.Alive&&Eligible(wolf,e,p)&&senses.TryPosition(e.EntityId,out _,out bool seen)&&seen).OrderBy(e=>wolf.Pos.XYZ.DistanceTo(e.Pos.XYZ)*(pack.Length==1?(e.Code.Path.Contains("chicken")?.35:e.Code.Path.Contains("hare")?.8:1.5):1)).FirstOrDefault(e=>e.EntityId!=lastTarget);
  if(Target==null){lastTarget=0;return;}
  started=now;origin=wolf.Pos.XYZ;Pursuing=false;
@@ -29,11 +29,12 @@ public sealed class WolfHunt {
  var target=Target.Pos.XYZ;
  if(!senses.TryPosition(Target.EntityId,out _,out bool detected)||!detected){if(now-started>15000){End();return;}}
  if(!Pursuing){
- int index=Array.FindIndex(pack,e=>e.EntityId==wolf.EntityId);
- double angle=2*Math.PI*index/pack.Length;
- Destination=pack.Length==1?target:new Vec3d(target.X+12*Math.Cos(angle),target.Y,target.Z+12*Math.Sin(angle));
- bool ready=pack.Length==1?wolf.Pos.XYZ.DistanceTo(target)<8:pack.Count(e=>e.Pos.XYZ.DistanceTo(target)<=15)>=Math.Max(2,(pack.Length+1)/2);
- if(ready||now-started>15000||Math.Abs(Target.Pos.Motion.X)+Math.Abs(Target.Pos.Motion.Z)>.08||pack.Any(e=>e.GetBehavior<WolfStateBehavior>()?.Hunt.Pursuing==true)){Pursuing=true;chase=now;}
+ var participants=pack.Where(e=>e.EntityId==wolf.EntityId||e.GetBehavior<WolfStateBehavior>()?.Hunt.Target?.EntityId==Target.EntityId).ToArray();
+ int index=Array.FindIndex(participants,e=>e.EntityId==wolf.EntityId);
+ double angle=2*Math.PI*index/participants.Length;
+ Destination=participants.Length==1?target:new Vec3d(target.X+12*Math.Cos(angle),target.Y,target.Z+12*Math.Sin(angle));
+ bool ready=participants.Length==1?wolf.Pos.XYZ.DistanceTo(target)<8&&(pack.Length==1||now-started>3000):participants.Select((e,i)=>e.Pos.XYZ.DistanceTo(new Vec3d(target.X+12*Math.Cos(2*Math.PI*i/participants.Length),target.Y,target.Z+12*Math.Sin(2*Math.PI*i/participants.Length)))<=4).Count(v=>v)>=Math.Max(2,(participants.Length+1)/2);
+ if(ready||now-started>15000||Math.Abs(Target.Pos.Motion.X)+Math.Abs(Target.Pos.Motion.Z)>.08||participants.Any(e=>e.GetBehavior<WolfStateBehavior>()?.Hunt.Pursuing==true)){Pursuing=true;chase=now;}
  }
  if(Pursuing)Destination=target;
  }
