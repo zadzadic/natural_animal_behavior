@@ -20,6 +20,7 @@ public sealed class NativeAiGate {
  long lastId;
  Response lastResponse;
  bool moving;
+ Vec3d? pursuitDestination;
  string? locomotion;
  void SetLocomotion(string? code){
  if(locomotion==code)return;
@@ -37,7 +38,7 @@ public sealed class NativeAiGate {
  foreach(var task in nativeTasks)ai.TaskManager.RemoveTask(task);
  }
  void Stop(){
- ai.PathTraverser.Stop();SetMoving(false);
+ ai.PathTraverser.Stop();SetMoving(false);pursuitDestination=null;
  if(attack!=null){attack.FinishExecute(true);attack=null;}
  }
  void Done(){SetMoving(false);controller.Succeeded();}
@@ -68,29 +69,30 @@ public sealed class NativeAiGate {
  elapsed+=dt;wanderDelay-=dt;if(elapsed<1)return;elapsed=0;
  var target=choice.Id==0?null:wolf.World.GetEntityById(choice.Id);
  if(choice.Id==0||choice.Response==Response.Ignore||!perception.TryPosition(choice.Id,out var pos,out bool sensed)){
- if((goal is Goal.AcquireFood or Goal.SearchFood)&&(hunt.Target!=null||hunt.Searching)&&hunt.Destination is {} hunting){if(!moving)SetMoving(ai.PathTraverser.NavigateTo(hunting,profile.WalkSpeed,1f,Done,Failed,Failed,true));return;}
+ if((goal is Goal.AcquireFood or Goal.SearchFood)&&(hunt.Target!=null||hunt.Searching)&&hunt.Destination is {} hunting){if(!moving)SetMoving(ai.PathTraverser.NavigateTo(hunting,hunt.Pursuing?profile.RunSpeed*1.5f:profile.WalkSpeed*1.25f,1f,Done,Failed,Failed,true),hunt.Pursuing);return;}
  if(moving||wanderDelay>0)return;
- if(goal==Goal.Explore&&home.Searching){if(home.Destination is {} destination){wanderDelay=2;bool started=ai.PathTraverser.NavigateTo(Avoid(destination),profile.WalkSpeed,.8f,()=>{SetMoving(false);home.Arrived();},()=>{SetMoving(false);home.Failed();},()=>{SetMoving(false);home.Failed();},true);SetMoving(started);if(!started)home.Failed();}return;}
+ if(goal==Goal.Explore&&home.Searching){if(home.Destination is {} destination){wanderDelay=2;bool started=ai.PathTraverser.NavigateTo(Avoid(destination),(profile.WalkSpeed*1.25f),.8f,()=>{SetMoving(false);home.Arrived();},()=>{SetMoving(false);home.Failed();},()=>{SetMoving(false);home.Failed();},true);SetMoving(started);if(!started)home.Failed();}return;}
  wanderDelay=5+(float)wolf.World.Rand.NextDouble()*10;
  double angle=wolf.World.Rand.NextDouble()*Math.PI*2;
  var dest=new Vec3d(wolf.Pos.X+Math.Sin(angle)*8,wolf.Pos.Y,wolf.Pos.Z+Math.Cos(angle)*8);
  if(!state.Contains(dest.X,dest.Z,profile.HomeRangeRadius))dest=new Vec3d(state.HomeX,state.HomeY,state.HomeZ);
- SetMoving(ai.PathTraverser.NavigateTo(Avoid(dest),profile.WalkSpeed,.8f,Done,Failed,Failed,true));
+ SetMoving(ai.PathTraverser.NavigateTo(Avoid(dest),(profile.WalkSpeed*1.25f),.8f,Done,Failed,Failed,true));
  return;
  }
  
  double dx=pos.X-wolf.Pos.X,dy=pos.Y-wolf.Pos.Y,dz=pos.Z-wolf.Pos.Z;
  double distance=Math.Sqrt(dx*dx+dy*dy+dz*dz);
+ if(choice.Response==Response.Attack&&moving&&pursuitDestination!=null&&pursuitDestination.DistanceTo(pos)>2){Stop();}
  switch(choice.Response){
  case Response.Investigate:case Response.Play:
  if(!sensed){Stop();break;}
- if(distance>2.5&&!moving)SetMoving(ai.PathTraverser.NavigateTo(pos,profile.WalkSpeed,2f,Done,Failed,Failed,true));
+ if(distance>2.5&&!moving)SetMoving(ai.PathTraverser.NavigateTo(pos,(profile.WalkSpeed*1.25f),2f,Done,Failed,Failed,true));
  else if(distance<=2.5){Stop();Face(pos);}
  break;
  case Response.Observe:case Response.Threaten:
  Stop();Face(pos);break;
  case Response.Flee:case Response.Withdraw:
- if(!moving)SetMoving(ai.PathTraverser.FleeFrom(pos,choice.Response==Response.Flee?profile.RunSpeed:profile.WalkSpeed,24*profile.ComfortMultiplier,Done,Failed,Failed,true),choice.Response==Response.Flee);
+ if(!moving)SetMoving(ai.PathTraverser.FleeFrom(pos,choice.Response==Response.Flee?(profile.RunSpeed*1.5f):(profile.WalkSpeed*1.25f),24*profile.ComfortMultiplier,Done,Failed,Failed,true),choice.Response==Response.Flee);
  break;
  case Response.Approach:case Response.Attack:
  if(sensed&&target!=null&&target.Alive&&distance<=2&&(choice.Response==Response.Attack||goal==Goal.AcquireFood)){
@@ -106,7 +108,8 @@ public sealed class NativeAiGate {
  attack=task;attack.StartExecute();break;
  }
  }else if(!moving&&distance> (choice.Response==Response.Approach&&goal!=Goal.AcquireFood?3:1.5)){
- SetMoving(ai.PathTraverser.NavigateTo(pos,choice.Response==Response.Attack?profile.RunSpeed:profile.WalkSpeed,choice.Response==Response.Approach&&goal!=Goal.AcquireFood?3:1.5f,Done,Failed,Failed,true),choice.Response==Response.Attack);
+ pursuitDestination=pos;
+ SetMoving(ai.PathTraverser.NavigateTo(pos,choice.Response==Response.Attack?(profile.RunSpeed*1.5f):(profile.WalkSpeed*1.25f),choice.Response==Response.Approach&&goal!=Goal.AcquireFood?3:1.5f,Done,Failed,Failed,true),choice.Response==Response.Attack);
  }else if(!moving){Stop();Face(pos);}
  break;
  }
