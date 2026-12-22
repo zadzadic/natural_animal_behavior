@@ -1,6 +1,7 @@
 using Vintagestory.API.Common;
 using Vintagestory.API.Client;
 using Vintagestory.API.Server;
+using Vintagestory.API.Common.Entities;
 namespace NaturalAnimalBehavior;
 public sealed class NabModSystem : ModSystem {
  public SpeciesProfile Wolf {get;private set;}=new();
@@ -17,6 +18,14 @@ public sealed class NabModSystem : ModSystem {
  public override void StartServerSide(ICoreServerAPI api) {
  Wolf=api.LoadModConfig<SpeciesProfile>("naturalanimalbehavior-wolf.json") ?? new SpeciesProfile();
  api.StoreModConfig(Wolf,"naturalanimalbehavior-wolf.json");
- api.Logger.Notification("NAB 0.2.0 framework loaded; vanilla AI unchanged.");
+ api.Event.OnEntityLoaded += AttachWolf;
+ api.Event.OnEntitySpawn += AttachWolf;
+ api.Logger.Notification("NAB 0.3.0 framework loaded; vanilla AI unchanged.");
+ }
+ void AttachWolf(Entity entity){
+ if(entity.Code?.Path.StartsWith("wolf")!=true||entity.GetBehavior<WolfStateBehavior>()!=null)return;
+ var behavior=new WolfStateBehavior(entity,Wolf);
+ entity.AddBehavior(behavior);
+ behavior.Restore();
  }
 }
