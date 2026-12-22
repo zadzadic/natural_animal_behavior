@@ -3,7 +3,7 @@ namespace NaturalAnimalBehavior;
 public enum SocialStructure { Solitary, Pair, Pack, Herd }
 public enum Relationship { GroupMember, Conspecific, PotentialPrey, Other }
 public enum Motivation { None, ConspecificTerritorial, Territorial, Predatory, Defensive, Play }
-public enum Response { Ignore, Observe, Withdraw, Flee, Threaten, Attack, Approach }
+public enum Response { Ignore, Observe, Withdraw, Flee, Threaten, Attack, Approach, Wary, Investigate, Play }
 public enum ComfortStage { Critical=1, Discomfort=2, Awareness=3, Indifference=4 }
 public static class ComfortRange {
  public const float Critical=4, Discomfort=12, Awareness=24;
@@ -19,6 +19,7 @@ public static class ComfortRange {
 public sealed class SpeciesProfile {
  public string Code {get;set;} = "wolf";
  public SocialStructure SocialStructure {get;set;} = SocialStructure.Pack;
+ public int HabituationThreshold {get;set;}=20;
  public float ChunkExplorationHours {get;set;}=1;
  public float PermanentShelterQuality {get;set;}=.7f;
  public float MinimumShelter {get;set;}=.35f;
