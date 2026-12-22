@@ -12,17 +12,66 @@ public sealed class WolfHunt {
  public string Status {get;private set;}="Idle";
  long started,chase,cooldown,lastTarget,lastDetected; Vec3d? origin;
  public WolfHunt(Entity wolf,AnimalState state,SpeciesProfile p){this.wolf=wolf;this.state=state;this.p=p;}
- static double Size(Entity e)=>e.CollisionBox.XSize*e.CollisionBox.YSize*e.CollisionBox.ZSize;
+ static BlockDropItemStack[] Drops(Entity e){
+ var harvest=e.GetBehavior<EntityBehaviorHarvestable>();
+ return harvest==null?Array.Empty<BlockDropItemStack>():typeof(EntityBehaviorHarvestable).GetField("jsonDrops",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)?.GetValue(harvest) as BlockDropItemStack[]??Array.Empty<BlockDropItemStack>();
+ }
+ static object? Member(object? o,string name){
+ if(o==null)return null;
+ var flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.NonPublic;
+ return o.GetType().GetField(name,flags)?.GetValue(o)??o.GetType().GetProperty(name,flags)?.GetValue(o);
+ }
+ static string DropCode(BlockDropItemStack drop)=>Member(drop,"Code")?.ToString()??"";
+ static double Size(Entity e){
+ double size=1;
+ foreach(var drop in Drops(e)){
+ var code=DropCode(drop);
+ if(!code.Contains("hide"))continue;
+ size=Math.Max(size,code.Contains("huge")?8:code.Contains("large")?4:code.Contains("medium")?2:1);
+ }
+ return size;
+ }
+ public static float MeatYield(Entity e){
+ double total=0;
+ foreach(var drop in Drops(e)){
+ if(!DropCode(drop).Contains("meat"))continue;
+ var quantity=Member(drop,"Quantity");
+ var avg=Member(quantity,"avg")??Member(quantity,"Avg");
+ if(avg is IConvertible value)total+=Math.Max(0,value.ToDouble(System.Globalization.CultureInfo.InvariantCulture));
+ else total+=1;
+ }
+ return (float)total;
+ }
+ public static float AttackDamage(Entity e){
+ var ai=e.GetBehavior<EntityBehaviorTaskAI>();
+ var manager=ai==null?null:Member(ai,"TaskManager");
+ var tasks=Member(manager,"AllTasks")??Member(manager,"tasks");
+ float max=0;
+ if(tasks is System.Collections.IEnumerable list)foreach(var task in list){
+ if(task==null||!task.GetType().Name.Contains("MeleeAttack"))continue;
+ var damage=Member(task,"damage")??Member(Member(task,"Config"),"Damage");
+ if(damage is IConvertible value)max=Math.Max(max,value.ToSingle(System.Globalization.CultureInfo.InvariantCulture));
+ }
+ return max;
+ }
  public static bool Eligible(Entity wolf,Entity e,SpeciesProfile p){
- if(e is not EntityAgent||e is EntityPlayer||e.EntityId==wolf.EntityId||e.Code.Path.StartsWith(p.Code)||e.GetBehavior<EntityBehaviorHarvestable>()==null)return false;
+ if(e is not EntityAgent||e is EntityPlayer||e.EntityId==wolf.EntityId||e.Code.Path.StartsWith(p.Code)||e.GetBehavior<EntityBehaviorHarvestable>()==null||MeatYield(e)<=0)return false;
+ return Size(e)<=Capacity(wolf,e.EntityId,p);
+ }
+ static double Capacity(Entity wolf,long target,SpeciesProfile p){
  double capacity=Size(wolf);
  if(wolf is EntityAgent w&&w.HerdId!=0){
  foreach(var member in wolf.World.GetEntitiesAround(wolf.Pos.XYZ,64,64,m=>m.Alive&&m.EntityId!=wolf.EntityId&&m.Pos.Dimension==wolf.Pos.Dimension&&m is EntityAgent ag&&ag.HerdId==w.HerdId&&m.Code.Path.StartsWith(p.Code))){
  var behavior=member.GetBehavior<WolfStateBehavior>();
- if(behavior!=null&&behavior.Hunt.CanJoin(e.EntityId))capacity+=Size(member);
+ if(behavior!=null&&behavior.Hunt.CanJoin(target))capacity+=Size(member);
  }
  }
- return Size(e)<capacity;
+ return capacity;
+ }
+ public float Reward(Entity prey)=>Math.Clamp(MeatYield(prey)/(float)Math.Max(1,Math.Ceiling(Size(prey)/Math.Max(1,Size(wolf))))/6f,0,2);
+ public float Risk(Entity prey){
+ var health=wolf.WatchedAttributes.GetTreeAttribute("health")?.GetFloat("currenthealth")??15;
+ return AttackDamage(prey)/Math.Max(1,health)*(1-state.Hunger*state.Hunger);
  }
  public bool CanJoin(long targetId)=>wolf.World.ElapsedMilliseconds>=cooldown&&available&&(targetId==0||Target==null||Target.EntityId==targetId);
  bool available=true;

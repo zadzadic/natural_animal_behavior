@@ -67,8 +67,8 @@ public sealed class WolfStateBehavior : EntityBehavior {
  float proximity=Math.Clamp(1-e.Distance/32,0,1);
  float danger=e.Threat*proximity;
  float effort=.06f+e.Distance/180;
- if(e.Relationship==Relationship.PotentialPrey&&Hunt.CanJoin(e.TargetId))
- yield return new(Goal.AcquireFood,e.TargetId,Response.Attack,state.Hunger+Hunt.CooperationBenefit(e.TargetId),.85f,effort,danger*.25f);
+ if(e.Relationship==Relationship.PotentialPrey&&Hunt.CanJoin(e.TargetId)&&entity.World.GetEntityById(e.TargetId) is {} prey)
+ yield return new(Goal.AcquireFood,e.TargetId,Response.Attack,state.Hunger*Hunt.Reward(prey)+Hunt.CooperationBenefit(e.TargetId),.85f,effort,Hunt.Risk(prey));
  if(e.Relationship!=Relationship.GroupMember){
  yield return new(Goal.Safety,e.TargetId,Response.Flee,danger*(1.4f-state.Health*.4f),1,.15f,0);
  yield return new(Goal.Information,e.TargetId,Response.Observe,(1-e.Familiarity)*.25f*proximity,1,.08f,danger*.2f);
@@ -76,8 +76,8 @@ public sealed class WolfStateBehavior : EntityBehavior {
  if(e.Provoked)yield return new(Goal.Safety,e.TargetId,Response.Attack,danger,state.Health,effort,danger*(1-state.Health));
  }
  }
- if(Hunt.Target is {} active&&active.Alive&&!perception.Encounters.Any(e=>e.TargetId==active.EntityId)&&perception.TryPosition(active.EntityId,out _,out _))yield return new(Goal.AcquireFood,active.EntityId,Response.Attack,state.Hunger+Hunt.CooperationBenefit(active.EntityId),.65f,.12f,0);
- foreach(var target in Hunt.SharedTargets())if(!perception.Encounters.Any(e=>e.TargetId==target)&&Hunt.CanJoin(target))yield return new(Goal.AcquireFood,target,Response.Attack,state.Hunger+Hunt.CooperationBenefit(target),.8f,.12f,0);
+ if(Hunt.Target is {} active&&active.Alive&&!perception.Encounters.Any(e=>e.TargetId==active.EntityId)&&perception.TryPosition(active.EntityId,out _,out _))yield return new(Goal.AcquireFood,active.EntityId,Response.Attack,state.Hunger*Hunt.Reward(active)+Hunt.CooperationBenefit(active.EntityId),.65f,.12f,Hunt.Risk(active));
+ foreach(var target in Hunt.SharedTargets())if(!perception.Encounters.Any(e=>e.TargetId==target)&&Hunt.CanJoin(target)&&entity.World.GetEntityById(target) is {} shared&&WolfHunt.Eligible(entity,shared,profile))yield return new(Goal.AcquireFood,target,Response.Attack,state.Hunger*Hunt.Reward(shared)+Hunt.CooperationBenefit(target),.8f,.12f,Hunt.Risk(shared));
  }
  public override void OnEntityDespawn(EntityDespawnData reason){gate?.Dispose();gate=null;base.OnEntityDespawn(reason);}
  public override void OnEntityReceiveDamage(DamageSource source,ref float damage){
