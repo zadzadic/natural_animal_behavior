@@ -29,6 +29,8 @@ public sealed class WolfStateBehavior : EntityBehavior {
  void Save(){
  if(!entity.Alive)return;
  state.UpdateHunger(profile,entity.World.Calendar.TotalHours);
+ var health=entity.WatchedAttributes.GetTreeAttribute("health");
+ state.Health=Math.Clamp((health?.GetFloat("currenthealth")??1)/Math.Max(.01f,health?.GetFloat("maxhealth")??1),0,1);
  state.GroupId=(entity as EntityAgent)?.HerdId??0;
  var t=entity.WatchedAttributes.GetTreeAttribute(Key);
  if(t==null){t=new TreeAttribute();entity.WatchedAttributes[Key]=t;}
@@ -43,7 +45,7 @@ public sealed class WolfStateBehavior : EntityBehavior {
  t.SetFloat("vision",profile.VisionRange);t.SetFloat("hearing",profile.HearingRange);t.SetFloat("smell",profile.SmellRange);t.SetFloat("fov",profile.FieldOfView);
  entity.WatchedAttributes.MarkPathDirty(Key);
  }
- public override void OnGameTick(float dt){elapsed+=dt;if(elapsed>=1){elapsed=0;Save();if(entity.Alive && entity.WatchedAttributes.GetTreeAttribute(Key) is ITreeAttribute t){perception.Update(entity,t);entity.WatchedAttributes.MarkPathDirty(Key);}}}
+ public override void OnGameTick(float dt){elapsed+=dt;if(elapsed>=1){elapsed=0;Save();if(entity.Alive && entity.WatchedAttributes.GetTreeAttribute(Key) is ITreeAttribute t){perception.Update(entity,t,state);entity.WatchedAttributes.MarkPathDirty(Key);}}}
  public override void OnEntityReceiveDamage(DamageSource source,ref float damage){
  if(damage<=0)return;
  var attacker=source.CauseEntity;
