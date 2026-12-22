@@ -4,7 +4,7 @@ using Vintagestory.API.Server;
 using Vintagestory.API.Common.Entities;
 namespace NaturalAnimalBehavior;
 [ProtoBuf.ProtoContract]
-public sealed class HungerRequest { [ProtoBuf.ProtoMember(1)] public long EntityId {get;set;} }
+public sealed class HungerRequest { [ProtoBuf.ProtoMember(1)] public long EntityId {get;set;} [ProtoBuf.ProtoMember(2)] public bool SetPack {get;set;} [ProtoBuf.ProtoMember(3)] public long PackId {get;set;} }
 public sealed class NabModSystem : ModSystem {
  public SpeciesProfile Wolf {get;private set;}=new();
  Inspector? inspector;
@@ -15,7 +15,7 @@ public sealed class NabModSystem : ModSystem {
  if(Wolf.SmellRange==64)Wolf.SmellRange=16;
  api.RegisterCommand("nab","Natural Animal Behavior inspector","inspect",(group,args)=>{
  if(args.PopWord()!="inspect")return;
- inspector ??= new Inspector(api,Wolf,id=>api.Network.GetChannel("nab-debug").SendPacket(new HungerRequest{EntityId=id}));
+ inspector ??= new Inspector(api,Wolf,id=>api.Network.GetChannel("nab-debug").SendPacket(new HungerRequest{EntityId=id}),(id,pack)=>api.Network.GetChannel("nab-debug").SendPacket(new HungerRequest{EntityId=id,SetPack=true,PackId=pack}));
  if(inspector.IsOpened())inspector.TryClose();else inspector.TryOpen(false);
  });
  }
@@ -25,7 +25,8 @@ public sealed class NabModSystem : ModSystem {
  if(!player.HasPrivilege("controlserver"))return;
  var e=api.World.GetEntityById(msg.EntityId);
  if(e==null||!e.Alive||e.Pos.Dimension!=player.Entity.Pos.Dimension||e.Pos.XYZ.DistanceTo(player.Entity.Pos.XYZ)>256)return;
- e.GetBehavior<WolfStateBehavior>()?.IncreaseHunger();
+ var behavior=e.GetBehavior<WolfStateBehavior>();
+ if(msg.SetPack){if(msg.PackId>=0)behavior?.SetPack(msg.PackId);}else behavior?.IncreaseHunger();
  });
  Wolf=api.LoadModConfig<SpeciesProfile>("naturalanimalbehavior-wolf.json") ?? new SpeciesProfile();
  if(Wolf.SmellRange==64)Wolf.SmellRange=16;

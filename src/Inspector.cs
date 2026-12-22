@@ -35,17 +35,20 @@ public sealed class Inspector : GuiDialog, IRenderer {
  public override string ToggleKeyCombinationCode => null!;
  public double RenderOrder => 0.5;
  public int RenderRange => 256;
- public Inspector(ICoreClientAPI api, SpeciesProfile profile,Action<long> increaseHunger):base(api) {
+ public Inspector(ICoreClientAPI api, SpeciesProfile profile,Action<long> increaseHunger,Action<long,long> setPack):base(api) {
  this.api=api; this.profile=profile;
- var bounds=ElementBounds.Fixed(0,0,420,760).WithAlignment(EnumDialogArea.RightMiddle);
+ var bounds=ElementBounds.Fixed(0,0,420,805).WithAlignment(EnumDialogArea.RightMiddle);
  SingleComposer=api.Gui.CreateCompo("nab-inspector",bounds)
- .AddShadedDialogBG(ElementBounds.Fixed(0,0,420,760))
+ .AddShadedDialogBG(ElementBounds.Fixed(0,0,420,805))
  .AddDialogTitleBar("NAB Animal Inspector",()=>TryClose())
  .AddDynamicText("Look at a wolf",CairoFont.WhiteSmallText(),ElementBounds.Fixed(12,40,396,625),"info")
  .AddSmallButton("Lock",()=>{locked=!locked; Refresh();return true;},ElementBounds.Fixed(12,675,110,30))
  .AddSmallButton("Visuals",()=>{visuals=!visuals;Refresh();return true;},ElementBounds.Fixed(132,675,110,30))
  .AddSmallButton("Hunger +10",()=>{if(target!=null&&target.Alive)increaseHunger(target.EntityId);return true;},ElementBounds.Fixed(252,675,150,30))
  .AddSmallButton("Start / Stop Log",()=>ToggleLog(),ElementBounds.Fixed(12,715,390,30))
+ .AddSmallButton("Pack -1",()=>{if(target!=null)setPack(target.EntityId,Math.Max(0,(target.WatchedAttributes.GetTreeAttribute(WolfStateBehavior.Key)?.GetLong("groupId")??0)-1));return true;},ElementBounds.Fixed(12,755,120,30))
+ .AddSmallButton("Pack +1",()=>{if(target!=null)setPack(target.EntityId,(target.WatchedAttributes.GetTreeAttribute(WolfStateBehavior.Key)?.GetLong("groupId")??0)+1);return true;},ElementBounds.Fixed(142,755,120,30))
+ .AddSmallButton("Solo",()=>{if(target!=null)setPack(target.EntityId,0);return true;},ElementBounds.Fixed(272,755,130,30))
  .Compose();
  api.Event.RegisterRenderer(this,EnumRenderStage.Opaque,"nab-inspector");
  }
