@@ -10,7 +10,10 @@ public sealed class Inspector : GuiDialog, IRenderer {
  Entity? target;
  bool locked, visuals;
  float elapsed;
- public override bool PrefersUngrabbedMouse => false;
+ bool AltHeld => api.Input.KeyboardKeyStateRaw[(int)GlKeys.AltLeft] || api.Input.KeyboardKeyStateRaw[(int)GlKeys.AltRight];
+ public override bool PrefersUngrabbedMouse => AltHeld;
+ public override bool ShouldReceiveMouseEvents()=>IsOpened() && AltHeld;
+ public override bool ShouldReceiveKeyboardEvents()=>IsOpened() && AltHeld;
  public override string ToggleKeyCombinationCode => null!;
  public double RenderOrder => 0.5;
  public int RenderRange => 256;
@@ -18,7 +21,7 @@ public sealed class Inspector : GuiDialog, IRenderer {
  this.api=api; this.profile=profile;
  var bounds=ElementBounds.Fixed(0,0,320,310).WithAlignment(EnumDialogArea.RightMiddle);
  SingleComposer=api.Gui.CreateCompo("nab-inspector",bounds)
- .AddShadedDialogBG(ElementBounds.Fixed(0,0,320,220))
+ .AddShadedDialogBG(ElementBounds.Fixed(0,0,320,310))
  .AddDialogTitleBar("NAB Animal Inspector",()=>TryClose())
  .AddDynamicText("Look at a wolf",CairoFont.WhiteSmallText(),ElementBounds.Fixed(12,40,296,215),"info")
  .AddSmallButton("Lock",()=>{locked=!locked; Refresh();return true;},ElementBounds.Fixed(12,265,135,30))
@@ -27,7 +30,7 @@ public sealed class Inspector : GuiDialog, IRenderer {
  api.Event.RegisterRenderer(this,EnumRenderStage.Opaque,"nab-inspector");
  }
  void Refresh(){
- if(!locked) {
+ if(!locked && !AltHeld) {
  var candidate=api.World.Player?.CurrentEntitySelection?.Entity;
  target=candidate?.Code?.Path.StartsWith("wolf")==true?candidate:null;
  }
