@@ -43,7 +43,7 @@ public sealed class Inspector : GuiDialog, IRenderer {
  string info=target==null?"Look at a wolf":$"{target.Code.Path} | ID {target.EntityId}\nHealth: {health?.GetFloat("currenthealth") ?? 0:0.0}/{health?.GetFloat("maxhealth") ?? 0:0.0}\nVision: {profile.VisionRange} m | Hearing: {profile.HearingRange} m\nSmell: {profile.SmellRange} m\nBehavior: NAB task executor";
  var state=target?.WatchedAttributes.GetTreeAttribute(WolfStateBehavior.Key);
  if(state!=null)info+=$"\nHunger: {state.GetFloat("hunger"):P0}\nGroup: {state.GetLong("groupId")}\nHome: {state.GetDouble("homeX"):0}, {state.GetDouble("homeY"):0}, {state.GetDouble("homeZ"):0}\nShelter: {(state.GetBool("hasShelter")?"Assigned":"Unassigned")}\nLast aggressor: {state.GetLong("lastAggressor")}";
- if(state!=null)info+=$"\nHome search: {state.GetString("homeSearch")} | Pack: {state.GetInt("homeGroupSize")}\nShelter: {state.GetFloat("homeQuality"):P0} | Habitat: {state.GetFloat("habitatQuality"):P0}";
+ if(state!=null)info+=$"\nHome search: {state.GetString("homeSearch")} | Pack: {state.GetInt("homeGroupSize")}\nExplored columns: {state.GetInt("exploredCount")}\nShelter: {state.GetFloat("homeQuality"):P0} | Habitat: {state.GetFloat("habitatQuality"):P0}";
  else if(target!=null)info+="\nNAB state unavailable";
  if(state!=null)info+="\nContacts (sight/smell/hearing):\n"+state.GetString("contactSummary","None");
  if(state!=null)info+="\nSelected: "+state.GetString("activeDecision","None")+"\nObjective: "+state.GetString("objective","Routine")+"\nTransition: "+state.GetString("transition","None")+"\nPath failures: "+state.GetInt("pathFailures")+"\nComfort decisions:\n"+state.GetString("decisionSummary","None");
