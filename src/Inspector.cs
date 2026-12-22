@@ -10,13 +10,13 @@ public sealed class Inspector : GuiDialog, IRenderer {
  Entity? target;
  bool locked, visuals;
  float elapsed;
- bool altWasHeld;
+ bool altWasHeld, interactive;
  bool AltHeld => api.Input.KeyboardKeyStateRaw[(int)GlKeys.AltLeft] || api.Input.KeyboardKeyStateRaw[(int)GlKeys.AltRight];
- public override EnumDialogType DialogType => EnumDialogType.HUD;
- public override bool Focusable => AltHeld;
+ public override EnumDialogType DialogType => interactive ? EnumDialogType.Dialog : EnumDialogType.HUD;
+ public override bool Focusable => interactive;
  public override bool PrefersUngrabbedMouse => false;
- public override bool DisableMouseGrab => AltHeld;
- public override bool ShouldReceiveMouseEvents()=>IsOpened() && AltHeld;
+ public override bool DisableMouseGrab => interactive;
+ public override bool ShouldReceiveMouseEvents()=>IsOpened() && interactive;
  public override bool ShouldReceiveKeyboardEvents()=>false;
  public override string ToggleKeyCombinationCode => null!;
  public double RenderOrder => 0.5;
@@ -34,7 +34,7 @@ public sealed class Inspector : GuiDialog, IRenderer {
  api.Event.RegisterRenderer(this,EnumRenderStage.Opaque,"nab-inspector");
  }
  void Refresh(){
- if(!locked && !AltHeld) {
+ if(!locked && !interactive) {
  var candidate=api.World.Player?.CurrentEntitySelection?.Entity;
  target=candidate?.Code?.Path.StartsWith("wolf")==true?candidate:null;
  }
@@ -44,17 +44,20 @@ public sealed class Inspector : GuiDialog, IRenderer {
  var state=target?.WatchedAttributes.GetTreeAttribute(WolfStateBehavior.Key);
  if(state!=null)info+=$"\nHunger: {state.GetFloat("hunger"):P0}\nGroup: {state.GetLong("groupId")}\nHome: {state.GetDouble("homeX"):0}, {state.GetDouble("homeY"):0}, {state.GetDouble("homeZ"):0}\nShelter: {(state.GetBool("hasShelter")?"Assigned":"Unassigned")}\nLast aggressor: {state.GetLong("lastAggressor")}";
  else if(target!=null)info+="\nNAB state unavailable";
- SingleComposer.GetDynamicText("info").SetNewText(info+$"\nLock: {(locked?"ON":"OFF")} | Visuals: {(visuals?"ON":"OFF")}");
+ SingleComposer.GetDynamicText("info").SetNewText(info+$"\nLock: {(locked?"ON":"OFF")} | Visuals: {(visuals?"ON":"OFF")}\nAlt: {(interactive?"Interaction":"Gameplay")}");
  }
  public override void OnGuiOpened(){base.OnGuiOpened();Refresh();}
- public override void OnGuiClosed(){base.OnGuiClosed();target=null;locked=false;altWasHeld=false;}
+ public override void OnGuiClosed(){base.OnGuiClosed();target=null;locked=false;altWasHeld=false;interactive=false;}
  public void OnRenderFrame(float dt,EnumRenderStage stage){
  if(!IsOpened())return;
  bool alt=AltHeld;
  if(alt!=altWasHeld){
  altWasHeld=alt;
- if(alt)api.Gui.RequestFocus(this);
+ if(alt){
+ interactive=!interactive;
+ if(interactive)api.Gui.RequestFocus(this);
  else UnFocus();
+ }
  }
  elapsed+=dt;if(elapsed>=1){elapsed=0;Refresh();}
  if(!visuals||target==null)return;
