@@ -14,6 +14,15 @@ public sealed class NativeAiGate {
  long lastId;
  Response lastResponse;
  bool moving;
+ string? locomotion;
+ void SetLocomotion(string? code){
+ if(locomotion==code)return;
+ if(locomotion!=null)wolf.AnimManager.StopAnimation(locomotion);
+ locomotion=code;
+ if(code!=null)wolf.AnimManager.StartAnimation(code);
+ }
+ void SetMoving(bool active,bool run=false){moving=active;SetLocomotion(active?(run?"run":"walk"):null);}
+
  IAiTask? attack;
  public NativeAiGate(Entity wolf,EntityBehaviorTaskAI ai,WolfPerception perception,SpeciesProfile profile,AnimalState state){
  this.wolf=wolf;this.ai=ai;this.perception=perception;this.profile=profile;this.state=state;
@@ -22,10 +31,10 @@ public sealed class NativeAiGate {
  foreach(var task in nativeTasks)ai.TaskManager.RemoveTask(task);
  }
  void Stop(){
- ai.PathTraverser.Stop();moving=false;
+ ai.PathTraverser.Stop();SetMoving(false);
  if(attack!=null){attack.FinishExecute(true);attack=null;}
  }
- void Done(){moving=false;}
+ void Done(){SetMoving(false);}
  void Face(Vec3d pos){wolf.Pos.Yaw=(float)Math.Atan2(pos.X-wolf.Pos.X,pos.Z-wolf.Pos.Z);}
  public void Tick(float dt){
  if(!wolf.Alive||wolf.State!=EnumEntityState.Active){Stop();return;}
@@ -43,7 +52,7 @@ public sealed class NativeAiGate {
  double angle=wolf.World.Rand.NextDouble()*Math.PI*2;
  var dest=new Vec3d(wolf.Pos.X+Math.Sin(angle)*8,wolf.Pos.Y,wolf.Pos.Z+Math.Cos(angle)*8);
  if(!state.Contains(dest.X,dest.Z,profile.HomeRangeRadius))dest=new Vec3d(state.HomeX,state.HomeY,state.HomeZ);
- moving=ai.PathTraverser.NavigateTo(dest,profile.WalkSpeed,.8f,Done,Done);
+ SetMoving(ai.PathTraverser.NavigateTo(dest,profile.WalkSpeed,.8f,Done,Done,Done,true));
  return;
  }
  var pos=target.Pos.XYZ;
@@ -53,7 +62,7 @@ public sealed class NativeAiGate {
  case Response.Observe:case Response.Threaten:
  Stop();Face(pos);break;
  case Response.Flee:case Response.Withdraw:
- if(!moving)moving=ai.PathTraverser.FleeFrom(pos,choice.Response==Response.Flee?profile.RunSpeed:profile.WalkSpeed,choice.Response==Response.Flee?24*profile.ComfortMultiplier:12*profile.ComfortMultiplier,Done,Done);
+ if(!moving)SetMoving(ai.PathTraverser.FleeFrom(pos,choice.Response==Response.Flee?profile.RunSpeed:profile.WalkSpeed,choice.Response==Response.Flee?24*profile.ComfortMultiplier:12*profile.ComfortMultiplier,Done,Done,Done,true),choice.Response==Response.Flee);
  break;
  case Response.Approach:case Response.Attack:
  if(distance<=2&&(choice.Response==Response.Attack||perception.SelectedMotivation==Motivation.Predatory)){
@@ -69,7 +78,7 @@ public sealed class NativeAiGate {
  attack=task;attack.StartExecute();break;
  }
  }else if(distance> (choice.Response==Response.Approach&&perception.SelectedMotivation!=Motivation.Predatory?3:1.5)){
- moving=ai.PathTraverser.NavigateTo(pos,choice.Response==Response.Attack?profile.RunSpeed:profile.WalkSpeed,choice.Response==Response.Approach?3:1.5f,Done,Done);
+ SetMoving(ai.PathTraverser.NavigateTo(pos,choice.Response==Response.Attack?profile.RunSpeed:profile.WalkSpeed,choice.Response==Response.Approach?3:1.5f,Done,Done,Done,true),choice.Response==Response.Attack);
  }else{Stop();Face(pos);}
  break;
  }
