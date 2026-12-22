@@ -22,7 +22,7 @@ public sealed class SpeciesProfile {
  public float TimeOfDayWeight {get;set;}=.15f;
  public float VisionRange {get;set;}=32;
  public float FieldOfView {get;set;}=200;
- public float SmellRange {get;set;}=64;
+ public float SmellRange {get;set;}=16;
  public float HearingRange {get;set;}=48;
  public float NightVision {get;set;}=.65f;
  public string[] PreyCodes {get;set;}=["hare-*","deer-*","sheep-*","goat-*","chicken-*"];
@@ -64,7 +64,9 @@ public static class Perception {
  }
  public static float Smell(SpeciesProfile p,Vector3 animal,Vector3 target,Vector3 wind,float strength,float permeability) {
  var delta=animal-target; float d=delta.Length(),w=wind.Length(); if(d<.001f)return Math.Clamp(strength*permeability,0,1);
- float range=p.SmellRange*(1+(w>.001f?Vector3.Dot(wind/w,delta/d)*Math.Clamp(w,0,1)*.75f:0));
+ float alignment=w>.001f?Vector3.Dot(wind/w,delta/d):0;
+ float strengthWind=Math.Clamp(w,0,1);
+ float range=p.SmellRange*(1+strengthWind*(alignment>=0?3*alignment*alignment:-.75f*alignment*alignment));
  return range<=0||d>range?0:Math.Clamp((1-d/range)*strength*permeability,0,1);
  }
  public static float Hearing(SpeciesProfile p,float distance,float noise,float transmission) {float r=p.HearingRange*noise;return r<=0||distance>=r?0:Math.Clamp((1-distance/r)*noise*transmission,0,1);}
