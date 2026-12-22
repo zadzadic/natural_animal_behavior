@@ -61,11 +61,11 @@ public sealed class WolfStateBehavior : EntityBehavior {
  IEnumerable<Opportunity> Options(){
  yield return new(Goal.Routine,0,Response.Ignore,.12f,1,.02f,0);
  if(home.Searching)yield return new(Goal.Explore,0,Response.Ignore,state.HasShelter?.35f:.65f,1,.12f,0);
- if(Hunt.CanJoin(0))yield return new(Goal.SearchFood,0,Response.Ignore,state.Hunger*.85f,.85f,.12f,0);
+ if(Hunt.CanJoin(0))yield return new(Goal.SearchFood,0,Response.Ignore,state.Hunger*.65f,.65f,.12f,0);
  foreach(var e in perception.Encounters){
  float proximity=Math.Clamp(1-e.Distance/32,0,1);
  float danger=e.Threat*proximity;
- float effort=.06f+e.Distance/100;
+ float effort=.06f+e.Distance/180;
  if(e.Relationship==Relationship.PotentialPrey&&Hunt.CanJoin(e.TargetId))
  yield return new(Goal.AcquireFood,e.TargetId,Response.Attack,state.Hunger+Hunt.CooperationBenefit(e.TargetId),.85f,effort,danger*.25f);
  if(e.Relationship!=Relationship.GroupMember){
@@ -75,6 +75,7 @@ public sealed class WolfStateBehavior : EntityBehavior {
  if(e.Provoked)yield return new(Goal.Safety,e.TargetId,Response.Attack,danger,state.Health,effort,danger*(1-state.Health));
  }
  }
+ if(Hunt.Target is {} active&&active.Alive&&!perception.Encounters.Any(e=>e.TargetId==active.EntityId)&&perception.TryPosition(active.EntityId,out _,out _))yield return new(Goal.AcquireFood,active.EntityId,Response.Attack,state.Hunger+Hunt.CooperationBenefit(active.EntityId),.65f,.12f,0);
  foreach(var target in Hunt.SharedTargets())if(!perception.Encounters.Any(e=>e.TargetId==target)&&Hunt.CanJoin(target))yield return new(Goal.AcquireFood,target,Response.Attack,state.Hunger+Hunt.CooperationBenefit(target),.8f,.12f,0);
  }
  public override void OnEntityDespawn(EntityDespawnData reason){gate?.Dispose();gate=null;base.OnEntityDespawn(reason);}
