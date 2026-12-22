@@ -38,6 +38,15 @@ public sealed class NativeAiGate {
  void Done(){SetMoving(false);perception.PathSucceeded();}
  void Failed(){SetMoving(false);perception.PathFailed();}
  void Face(Vec3d pos){wolf.Pos.Yaw=(float)Math.Atan2(pos.X-wolf.Pos.X,pos.Z-wolf.Pos.Z);}
+ Vec3d Avoid(Vec3d dest){
+ if(!perception.TryWary(out var target))return dest;
+ double dx=dest.X-wolf.Pos.X,dz=dest.Z-wolf.Pos.Z,len=Math.Sqrt(dx*dx+dz*dz);
+ if(len<.1)return dest;
+ double tx=target.X-wolf.Pos.X,tz=target.Z-wolf.Pos.Z,along=(tx*dx+tz*dz)/len,side=(tx*dz-tz*dx)/len;
+ if(along<0||along>len+2||Math.Abs(side)>5)return dest;
+ double sign=side>=0?-1:1;
+ return new Vec3d(wolf.Pos.X+dx/len*Math.Min(len,Math.Max(2,along))+dz/len*sign*6,wolf.Pos.Y,wolf.Pos.Z+dz/len*Math.Min(len,Math.Max(2,along))-dx/len*sign*6);
+ }
  public void Tick(float dt){
  if(!wolf.Alive||wolf.State!=EnumEntityState.Active){Stop();return;}
  var choice=perception.Selected;
@@ -50,18 +59,23 @@ public sealed class NativeAiGate {
  var target=choice.Id==0?null:wolf.World.GetEntityById(choice.Id);
  if(choice.Id==0||choice.Response==Response.Ignore||!perception.TryPosition(choice.Id,out var pos,out bool sensed)){
  if(moving||wanderDelay>0)return;
- if(home.Searching){if(home.Destination is {} destination){wanderDelay=2;bool started=ai.PathTraverser.NavigateTo(destination,profile.WalkSpeed,.8f,()=>{SetMoving(false);home.Arrived();},()=>{SetMoving(false);home.Failed();},()=>{SetMoving(false);home.Failed();},true);SetMoving(started);if(!started)home.Failed();}return;}
+ if(home.Searching){if(home.Destination is {} destination){wanderDelay=2;bool started=ai.PathTraverser.NavigateTo(Avoid(destination),profile.WalkSpeed,.8f,()=>{SetMoving(false);home.Arrived();},()=>{SetMoving(false);home.Failed();},()=>{SetMoving(false);home.Failed();},true);SetMoving(started);if(!started)home.Failed();}return;}
  wanderDelay=5+(float)wolf.World.Rand.NextDouble()*10;
  double angle=wolf.World.Rand.NextDouble()*Math.PI*2;
  var dest=new Vec3d(wolf.Pos.X+Math.Sin(angle)*8,wolf.Pos.Y,wolf.Pos.Z+Math.Cos(angle)*8);
  if(!state.Contains(dest.X,dest.Z,profile.HomeRangeRadius))dest=new Vec3d(state.HomeX,state.HomeY,state.HomeZ);
- SetMoving(ai.PathTraverser.NavigateTo(dest,profile.WalkSpeed,.8f,Done,Failed,Failed,true));
+ SetMoving(ai.PathTraverser.NavigateTo(Avoid(dest),profile.WalkSpeed,.8f,Done,Failed,Failed,true));
  return;
  }
  
  double dx=pos.X-wolf.Pos.X,dy=pos.Y-wolf.Pos.Y,dz=pos.Z-wolf.Pos.Z;
  double distance=Math.Sqrt(dx*dx+dy*dy+dz*dz);
  switch(choice.Response){
+ case Response.Investigate:case Response.Play:
+ if(!sensed){Stop();break;}
+ if(distance>2.5&&!moving)SetMoving(ai.PathTraverser.NavigateTo(pos,profile.WalkSpeed,2f,Done,Failed,Failed,true));
+ else if(distance<=2.5){Stop();Face(pos);}
+ break;
  case Response.Observe:case Response.Threaten:
  Stop();Face(pos);break;
  case Response.Flee:case Response.Withdraw:
