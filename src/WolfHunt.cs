@@ -8,21 +8,24 @@ public sealed class WolfHunt {
  public Entity? Target {get;private set;}
  public Vec3d? Destination {get;private set;}
  public bool Pursuing {get;private set;}
- public string Status=>Target==null?"Idle":Pursuing?"Pursuing":"Encircling / approaching";
+ public bool Searching {get;private set;}
+ public string Status {get;private set;}="Idle";
  long started,chase,cooldown,lastTarget; Vec3d? origin;
  public WolfHunt(Entity wolf,AnimalState state,SpeciesProfile p){this.wolf=wolf;this.state=state;this.p=p;}
- public static bool Eligible(Entity wolf,Entity e,SpeciesProfile p)=>e is EntityAgent&&e is not EntityPlayer&&e.EntityId!=wolf.EntityId&&!e.Code.Path.StartsWith(p.Code)&&p.PreyCodes.Any(c=>c.EndsWith("*")?e.Code.Path.StartsWith(c.TrimEnd('*')):e.Code.Path==c)&&e.CollisionBox.XSize*e.CollisionBox.YSize*e.CollisionBox.ZSize<=wolf.CollisionBox.XSize*wolf.CollisionBox.YSize*wolf.CollisionBox.ZSize*1.1;
+ public static bool Eligible(Entity wolf,Entity e,SpeciesProfile p)=>e is EntityAgent&&e is not EntityPlayer&&e.EntityId!=wolf.EntityId&&!e.Code.Path.StartsWith(p.Code)&&(p.PreyCodes.Any(c=>c.EndsWith("*")?e.Code.Path.StartsWith(c.TrimEnd('*')):e.Code.Path==c)||e.GetBehavior<EntityBehaviorHarvestable>()!=null&&!e.Code.Path.Contains("bear"))&&e.CollisionBox.XSize*e.CollisionBox.YSize*e.CollisionBox.ZSize<=wolf.CollisionBox.XSize*wolf.CollisionBox.YSize*wolf.CollisionBox.ZSize*1.1;
  public void End(){if(Target!=null)lastTarget=Target.EntityId;Target=null;Destination=null;Pursuing=false;cooldown=wolf.World.ElapsedMilliseconds+60000;}
  public void Update(WolfPerception senses,bool allowed){
  long now=wolf.World.ElapsedMilliseconds;
- if(!allowed){if(Target!=null)End();return;}
+ Searching=false;
+ if(!allowed){if(Target!=null)End();Status="Blocked by higher priority objective";return;}
  var pack=wolf.World.GetEntitiesAround(wolf.Pos.XYZ,64,64,e=>e.Alive&&e.Pos.Dimension==wolf.Pos.Dimension&&e is EntityAgent ag&&state.GroupId!=0&&ag.HerdId==state.GroupId&&e.Code.Path.StartsWith(p.Code)).Append(wolf).DistinctBy(e=>e.EntityId).OrderBy(e=>e.EntityId).ToArray();
  if(Target!=null&&!Target.Alive){Feed(Target,pack);End();return;}
  if(Target==null){
  var shared=pack.Select(e=>e.GetBehavior<WolfStateBehavior>()?.Hunt.Target).FirstOrDefault(e=>e!=null&&e.Alive);
- if(now<cooldown||(shared==null&&state.Hunger<.25f))return;
+ if(now<cooldown){Status="Recovery";return;}
+ if(shared==null&&state.Hunger<.25f){Status="Not hungry";return;}
  Target=shared??wolf.World.GetEntitiesAround(wolf.Pos.XYZ,64,64,e=>e.Alive&&Eligible(wolf,e,p)&&senses.TryPosition(e.EntityId,out _,out bool seen)&&seen).OrderBy(e=>wolf.Pos.XYZ.DistanceTo(e.Pos.XYZ)*(pack.Length==1?(e.Code.Path.Contains("chicken")?.35:e.Code.Path.Contains("hare")?.8:1.5):1)).FirstOrDefault(e=>e.EntityId!=lastTarget);
- if(Target==null){lastTarget=0;return;}
+ if(Target==null){lastTarget=0;Searching=true;Status="Searching: no detected eligible prey";if(Destination==null||wolf.Pos.XYZ.DistanceTo(Destination)<2||now-started>10000){double a=wolf.World.Rand.NextDouble()*Math.PI*2;Destination=new Vec3d(wolf.Pos.X+16*Math.Cos(a),wolf.Pos.Y,wolf.Pos.Z+16*Math.Sin(a));started=now;}return;}
  started=now;origin=wolf.Pos.XYZ;Pursuing=false;
  }
  if(now-started>60000||origin!.DistanceTo(wolf.Pos.XYZ)>100||Pursuing&&now-chase>30000){End();return;}
@@ -37,6 +40,7 @@ public sealed class WolfHunt {
  if(ready||now-started>15000||Math.Abs(Target.Pos.Motion.X)+Math.Abs(Target.Pos.Motion.Z)>.08||participants.Any(e=>e.GetBehavior<WolfStateBehavior>()?.Hunt.Pursuing==true)){Pursuing=true;chase=now;}
  }
  if(Pursuing)Destination=target;
+ Status=$"{(Pursuing?"Pursuing":"Encircling / approaching")} {Target.Code.Path} #{Target.EntityId}";
  }
  void Feed(Entity prey,Entity[] pack){
  var harvest=prey.GetBehavior<EntityBehaviorHarvestable>();if(harvest==null)return;
