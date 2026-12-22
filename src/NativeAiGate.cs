@@ -80,7 +80,9 @@ public sealed class NativeAiGate {
  Trace($"Prey route reflection: points={fields.Points!=null} index={fields.Index!=null}");
  }
  if(fields.Points?.GetValue(traverser) is not List<Vec3d> points||fields.Index?.GetValue(traverser) is not int index||index<0||index>=points.Count)return origin;
- double preySpeed=Math.Max(0,traverser.movingSpeed)*50;
+ var speedField=typeof(PathTraverserBase).GetField("movingSpeed",RouteFlags|System.Reflection.BindingFlags.Public);
+ if(speedField?.GetValue(traverser) is not float navigationSpeed)return origin;
+ double preySpeed=Math.Max(0,navigationSpeed)*50;
  double wolfSpeed=Math.Max(.01,profile.RunSpeed*1.5f)*50;
  if(preySpeed<.1)return origin;
  double remaining=preySpeed*2,travel=0;
