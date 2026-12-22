@@ -11,6 +11,8 @@ public sealed class NativeAiGate {
  readonly AnimalState state;
  readonly WolfHome home;
  readonly WolfHunt hunt;
+ readonly DecisionController controller;
+ Goal lastGoal;
  long huntId;
  bool huntRun;
  readonly IAiTask[] nativeTasks;
@@ -28,8 +30,8 @@ public sealed class NativeAiGate {
  void SetMoving(bool active,bool run=false){moving=active;SetLocomotion(active?(run?"run":"walk"):null);}
 
  IAiTask? attack;
- public NativeAiGate(Entity wolf,EntityBehaviorTaskAI ai,WolfPerception perception,SpeciesProfile profile,AnimalState state,WolfHome home,WolfHunt hunt){
- this.wolf=wolf;this.ai=ai;this.perception=perception;this.profile=profile;this.state=state;this.home=home;this.hunt=hunt;
+ public NativeAiGate(Entity wolf,EntityBehaviorTaskAI ai,WolfPerception perception,SpeciesProfile profile,AnimalState state,WolfHome home,WolfHunt hunt,DecisionController controller){
+ this.wolf=wolf;this.ai=ai;this.perception=perception;this.profile=profile;this.state=state;this.home=home;this.hunt=hunt;this.controller=controller;
  nativeTasks=ai.TaskManager.AllTasks.ToArray();
  ai.TaskManager.StopTasks();
  foreach(var task in nativeTasks)ai.TaskManager.RemoveTask(task);
@@ -38,8 +40,8 @@ public sealed class NativeAiGate {
  ai.PathTraverser.Stop();SetMoving(false);
  if(attack!=null){attack.FinishExecute(true);attack=null;}
  }
- void Done(){SetMoving(false);perception.PathSucceeded();}
- void Failed(){SetMoving(false);perception.PathFailed();}
+ void Done(){SetMoving(false);controller.Succeeded();}
+ void Failed(){SetMoving(false);controller.Failed();}
  void Face(Vec3d pos){wolf.Pos.Yaw=(float)Math.Atan2(pos.X-wolf.Pos.X,pos.Z-wolf.Pos.Z);}
  Vec3d Avoid(Vec3d dest){
  if(!perception.TryWary(out var target))return dest;
@@ -52,10 +54,12 @@ public sealed class NativeAiGate {
  }
  public void Tick(float dt){
  if(!wolf.Alive||wolf.State!=EnumEntityState.Active){Stop();return;}
- var choice=perception.Selected;
+ var goal=controller.Current.Goal;
+ if(goal!=lastGoal){Stop();lastGoal=goal;elapsed=1;}
+ var choice=(Id:controller.Current.Target,Response:controller.Current.Action);
  long currentHunt=hunt.Target?.EntityId??0;
  if(currentHunt!=huntId||huntRun!=hunt.Pursuing){Stop();huntId=currentHunt;huntRun=hunt.Pursuing;elapsed=1;}
- if(perception.AllowsHunt&&(currentHunt!=0||hunt.Searching))choice=currentHunt!=0&&hunt.Pursuing?(currentHunt,Response.Attack):(0,Response.Ignore);
+ if(goal is Goal.AcquireFood or Goal.SearchFood)choice=currentHunt!=0&&hunt.Pursuing?(currentHunt,Response.Attack):(0,Response.Ignore);
  if(choice.Id!=lastId||choice.Response!=lastResponse){Stop();elapsed=1;lastId=choice.Id;lastResponse=choice.Response;}
  if(attack!=null){
  if(!attack.ContinueExecute(dt)){attack.FinishExecute(false);attack=null;}
@@ -64,9 +68,9 @@ public sealed class NativeAiGate {
  elapsed+=dt;wanderDelay-=dt;if(elapsed<1)return;elapsed=0;
  var target=choice.Id==0?null:wolf.World.GetEntityById(choice.Id);
  if(choice.Id==0||choice.Response==Response.Ignore||!perception.TryPosition(choice.Id,out var pos,out bool sensed)){
- if(perception.AllowsHunt&&(hunt.Target!=null||hunt.Searching)&&hunt.Destination is {} hunting){if(!moving)SetMoving(ai.PathTraverser.NavigateTo(hunting,profile.WalkSpeed,1f,Done,Failed,Failed,true));return;}
+ if((goal is Goal.AcquireFood or Goal.SearchFood)&&(hunt.Target!=null||hunt.Searching)&&hunt.Destination is {} hunting){if(!moving)SetMoving(ai.PathTraverser.NavigateTo(hunting,profile.WalkSpeed,1f,Done,Failed,Failed,true));return;}
  if(moving||wanderDelay>0)return;
- if(home.Searching){if(home.Destination is {} destination){wanderDelay=2;bool started=ai.PathTraverser.NavigateTo(Avoid(destination),profile.WalkSpeed,.8f,()=>{SetMoving(false);home.Arrived();},()=>{SetMoving(false);home.Failed();},()=>{SetMoving(false);home.Failed();},true);SetMoving(started);if(!started)home.Failed();}return;}
+ if(goal==Goal.Explore&&home.Searching){if(home.Destination is {} destination){wanderDelay=2;bool started=ai.PathTraverser.NavigateTo(Avoid(destination),profile.WalkSpeed,.8f,()=>{SetMoving(false);home.Arrived();},()=>{SetMoving(false);home.Failed();},()=>{SetMoving(false);home.Failed();},true);SetMoving(started);if(!started)home.Failed();}return;}
  wanderDelay=5+(float)wolf.World.Rand.NextDouble()*10;
  double angle=wolf.World.Rand.NextDouble()*Math.PI*2;
  var dest=new Vec3d(wolf.Pos.X+Math.Sin(angle)*8,wolf.Pos.Y,wolf.Pos.Z+Math.Cos(angle)*8);
@@ -86,10 +90,10 @@ public sealed class NativeAiGate {
  case Response.Observe:case Response.Threaten:
  Stop();Face(pos);break;
  case Response.Flee:case Response.Withdraw:
- if(!moving)SetMoving(ai.PathTraverser.FleeFrom(pos,choice.Response==Response.Flee?profile.RunSpeed:profile.WalkSpeed,perception.Objective?.SafeDistance??24*profile.ComfortMultiplier,Done,Failed,Failed,true),choice.Response==Response.Flee);
+ if(!moving)SetMoving(ai.PathTraverser.FleeFrom(pos,choice.Response==Response.Flee?profile.RunSpeed:profile.WalkSpeed,24*profile.ComfortMultiplier,Done,Failed,Failed,true),choice.Response==Response.Flee);
  break;
  case Response.Approach:case Response.Attack:
- if(sensed&&target!=null&&target.Alive&&distance<=2&&(choice.Response==Response.Attack||perception.SelectedMotivation==Motivation.Predatory)){
+ if(sensed&&target!=null&&target.Alive&&distance<=2&&(choice.Response==Response.Attack||goal==Goal.AcquireFood)){
  Stop();Face(pos);
  // Reuse native melee execution, including hit checks, damage and animation.
  foreach(var task in nativeTasks.Where(t=>t.GetType().Name.Contains("MeleeAttack"))){
@@ -101,8 +105,8 @@ public sealed class NativeAiGate {
  }
  attack=task;attack.StartExecute();break;
  }
- }else if(!moving&&distance> (choice.Response==Response.Approach&&perception.SelectedMotivation!=Motivation.Predatory?3:1.5)){
- SetMoving(ai.PathTraverser.NavigateTo(pos,choice.Response==Response.Attack?profile.RunSpeed:profile.WalkSpeed,choice.Response==Response.Approach&&perception.SelectedMotivation!=Motivation.Predatory?3:1.5f,Done,Failed,Failed,true),choice.Response==Response.Attack);
+ }else if(!moving&&distance> (choice.Response==Response.Approach&&goal!=Goal.AcquireFood?3:1.5)){
+ SetMoving(ai.PathTraverser.NavigateTo(pos,choice.Response==Response.Attack?profile.RunSpeed:profile.WalkSpeed,choice.Response==Response.Approach&&goal!=Goal.AcquireFood?3:1.5f,Done,Failed,Failed,true),choice.Response==Response.Attack);
  }else if(!moving){Stop();Face(pos);}
  break;
  }
