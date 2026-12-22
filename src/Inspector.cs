@@ -21,15 +21,16 @@ public sealed class Inspector : GuiDialog, IRenderer {
  public override string ToggleKeyCombinationCode => null!;
  public double RenderOrder => 0.5;
  public int RenderRange => 256;
- public Inspector(ICoreClientAPI api, SpeciesProfile profile):base(api) {
+ public Inspector(ICoreClientAPI api, SpeciesProfile profile,Action<long> increaseHunger):base(api) {
  this.api=api; this.profile=profile;
  var bounds=ElementBounds.Fixed(0,0,420,620).WithAlignment(EnumDialogArea.RightMiddle);
  SingleComposer=api.Gui.CreateCompo("nab-inspector",bounds)
  .AddShadedDialogBG(ElementBounds.Fixed(0,0,420,620))
  .AddDialogTitleBar("NAB Animal Inspector",()=>TryClose())
  .AddDynamicText("Look at a wolf",CairoFont.WhiteSmallText(),ElementBounds.Fixed(12,40,396,525),"info")
- .AddSmallButton("Lock",()=>{locked=!locked; Refresh();return true;},ElementBounds.Fixed(12,575,135,30))
- .AddSmallButton("Visuals",()=>{visuals=!visuals;Refresh();return true;},ElementBounds.Fixed(160,575,135,30))
+ .AddSmallButton("Lock",()=>{locked=!locked; Refresh();return true;},ElementBounds.Fixed(12,575,110,30))
+ .AddSmallButton("Visuals",()=>{visuals=!visuals;Refresh();return true;},ElementBounds.Fixed(132,575,110,30))
+ .AddSmallButton("Hunger +10",()=>{if(target!=null&&target.Alive)increaseHunger(target.EntityId);return true;},ElementBounds.Fixed(252,575,150,30))
  .Compose();
  api.Event.RegisterRenderer(this,EnumRenderStage.Opaque,"nab-inspector");
  }
