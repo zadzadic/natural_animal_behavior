@@ -1,1 +1,1 @@
-{"type":"code","modid":"naturalanimalbehavior","name":"Natural Animal Behavior","version":"0.9.0","description":"Animal behavior framework (no vanilla AI replacement yet)","authors":["Proxpero"],"side":"Universal","dependencies":{"game":"1.22.7"}}
+{"type":"code","modid":"naturalanimalbehavior","name":"Natural Animal Behavior","version":"0.10.0","description":"Animal behavior framework (no vanilla AI replacement yet)","authors":["Proxpero"],"side":"Universal","dependencies":{"game":"1.22.7"}}
