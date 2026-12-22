@@ -8,6 +8,7 @@ public sealed class NabModSystem : ModSystem {
  Inspector? inspector;
  public override void StartClientSide(ICoreClientAPI api) {
  Wolf=api.LoadModConfig<SpeciesProfile>("naturalanimalbehavior-wolf.json") ?? new SpeciesProfile();
+ if(Wolf.SmellRange==64)Wolf.SmellRange=16;
  api.RegisterCommand("nab","Natural Animal Behavior inspector","inspect",(group,args)=>{
  if(args.PopWord()!="inspect")return;
  inspector ??= new Inspector(api,Wolf);
@@ -17,12 +18,16 @@ public sealed class NabModSystem : ModSystem {
  public override void Dispose(){inspector?.Dispose();base.Dispose();}
  public override void StartServerSide(ICoreServerAPI api) {
  Wolf=api.LoadModConfig<SpeciesProfile>("naturalanimalbehavior-wolf.json") ?? new SpeciesProfile();
+ if(Wolf.SmellRange==64)Wolf.SmellRange=16;
  api.StoreModConfig(Wolf,"naturalanimalbehavior-wolf.json");
  api.Event.OnEntityLoaded += AttachWolf;
  api.Event.OnEntitySpawn += AttachWolf;
- api.Logger.Notification("NAB 0.4.0 framework loaded; vanilla AI unchanged.");
+ api.Event.OnEntitySpawn += e=>{if(e is not EntityAgent)NoiseBehavior.Emit(e);};
+ api.Event.DidBreakBlock += (player,id,sel)=>NoiseBehavior.Emit(player.Entity);
+ api.Logger.Notification("NAB 0.4.1 framework loaded; vanilla AI unchanged.");
  }
  void AttachWolf(Entity entity){
+ if(entity is EntityAgent && entity.GetBehavior<NoiseBehavior>()==null)entity.AddBehavior(new NoiseBehavior(entity));
  if(entity.Code?.Path.StartsWith("wolf")!=true||entity.GetBehavior<WolfStateBehavior>()!=null)return;
  var behavior=new WolfStateBehavior(entity,Wolf);
  entity.AddBehavior(behavior);
