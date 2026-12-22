@@ -1,0 +1,69 @@
+using Vintagestory.API.Common;
+using Vintagestory.API.Common.Entities;
+using Vintagestory.API.MathTools;
+using Vintagestory.GameContent;
+namespace NaturalAnimalBehavior;
+public sealed class WolfHunt {
+ readonly Entity wolf; readonly AnimalState state; readonly SpeciesProfile p;
+ public Entity? Target {get;private set;}
+ public Vec3d? Destination {get;private set;}
+ public bool Pursuing {get;private set;}
+ public string Status=>Target==null?"Idle":Pursuing?"Pursuing":"Encircling / approaching";
+ long started,chase,cooldown,lastTarget; Vec3d? origin;
+ public WolfHunt(Entity wolf,AnimalState state,SpeciesProfile p){this.wolf=wolf;this.state=state;this.p=p;}
+ public static bool Eligible(Entity wolf,Entity e,SpeciesProfile p)=>e is EntityAgent&&e is not EntityPlayer&&e.EntityId!=wolf.EntityId&&!e.Code.Path.StartsWith(p.Code)&&p.PreyCodes.Any(c=>c.EndsWith("*")?e.Code.Path.StartsWith(c.TrimEnd('*')):e.Code.Path==c)&&e.CollisionBox.XSize*e.CollisionBox.YSize*e.CollisionBox.ZSize<=wolf.CollisionBox.XSize*wolf.CollisionBox.YSize*wolf.CollisionBox.ZSize*1.1;
+ public void End(){if(Target!=null)lastTarget=Target.EntityId;Target=null;Destination=null;Pursuing=false;cooldown=wolf.World.ElapsedMilliseconds+60000;}
+ public void Update(WolfPerception senses,bool allowed){
+ long now=wolf.World.ElapsedMilliseconds;
+ if(!allowed){if(Target!=null)End();return;}
+ var pack=wolf.World.GetEntitiesAround(wolf.Pos.XYZ,64,64,e=>e.Alive&&e.Pos.Dimension==wolf.Pos.Dimension&&e is EntityAgent ag&&state.GroupId!=0&&ag.HerdId==state.GroupId&&e.Code.Path.StartsWith(p.Code)).Append(wolf).DistinctBy(e=>e.EntityId).OrderBy(e=>e.EntityId).ToArray();
+ if(Target!=null&&!Target.Alive){Feed(Target,pack);End();return;}
+ if(Target==null){
+ if(now<cooldown||state.Hunger<.25f)return;
+ var shared=pack.Select(e=>e.GetBehavior<WolfStateBehavior>()?.Hunt.Target).FirstOrDefault(e=>e!=null&&e.Alive);
+ Target=shared??wolf.World.GetEntitiesAround(wolf.Pos.XYZ,64,64,e=>e.Alive&&Eligible(wolf,e,p)&&senses.TryPosition(e.EntityId,out _,out bool seen)&&seen).OrderBy(e=>wolf.Pos.XYZ.DistanceTo(e.Pos.XYZ)*(pack.Length==1?(e.Code.Path.Contains("chicken")?.35:e.Code.Path.Contains("hare")?.8:1.5):1)).FirstOrDefault(e=>e.EntityId!=lastTarget);
+ if(Target==null){lastTarget=0;return;}
+ started=now;origin=wolf.Pos.XYZ;Pursuing=false;
+ }
+ if(now-started>60000||origin!.DistanceTo(wolf.Pos.XYZ)>100||Pursuing&&now-chase>30000){End();return;}
+ var target=Target.Pos.XYZ;
+ if(!senses.TryPosition(Target.EntityId,out _,out bool detected)||!detected){if(now-started>15000){End();return;}}
+ if(!Pursuing){
+ int index=Array.FindIndex(pack,e=>e.EntityId==wolf.EntityId);
+ double angle=2*Math.PI*index/pack.Length;
+ Destination=pack.Length==1?target:new Vec3d(target.X+12*Math.Cos(angle),target.Y,target.Z+12*Math.Sin(angle));
+ bool ready=pack.Length==1?wolf.Pos.XYZ.DistanceTo(target)<8:pack.Count(e=>e.Pos.XYZ.DistanceTo(target)<=15)>=Math.Max(2,(pack.Length+1)/2);
+ if(ready||now-started>15000||Math.Abs(Target.Pos.Motion.X)+Math.Abs(Target.Pos.Motion.Z)>.08||pack.Any(e=>e.GetBehavior<WolfStateBehavior>()?.Hunt.Pursuing==true)){Pursuing=true;chase=now;}
+ }
+ if(Pursuing)Destination=target;
+ }
+ void Feed(Entity prey,Entity[] pack){
+ var harvest=prey.GetBehavior<EntityBehaviorHarvestable>();if(harvest==null)return;
+ // Generate the native configured drops once, without a player-specific loot bonus.
+ if(!harvest.DropsGenerated){
+ var field=typeof(EntityBehaviorHarvestable).GetField("jsonDrops",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+ if(field?.GetValue(harvest) is not BlockDropItemStack[] drops)return;
+ var stacks=new List<ItemStack>();
+ foreach(var drop in drops){
+ if(drop.Tool!=null)continue;
+ drop.Resolve(prey.World,"NAB hunt",prey.Code);
+ var stack=drop.GetNextItemStack(harvest.AnimalWeight);
+ if(stack!=null&&stack.StackSize>0)stacks.Add(stack);
+ if(drop.LastDrop&&stack!=null)break;
+ }
+ if(harvest.Inventory is InventoryGeneric inv)inv.AddSlots(Math.Max(0,stacks.Count-inv.Count));
+ for(int i=0;i<stacks.Count&&i<harvest.Inventory.Count;i++){harvest.Inventory[i].Itemstack=stacks[i];harvest.Inventory[i].MarkDirty();}
+ harvest.DropsGenerated=true;
+ }
+ var eaters=pack.Where(e=>e.Pos.XYZ.DistanceTo(prey.Pos.XYZ)<=16&&e.GetBehavior<WolfStateBehavior>()?.Hunt.Target?.EntityId==prey.EntityId).Select(e=>e.GetBehavior<WolfStateBehavior>()!).ToArray();
+ if(eaters.Length==0)return;
+ for(int i=0;i<harvest.Inventory.Count;i++){
+ var slot=harvest.Inventory[i];if(slot.Itemstack is not {} stack||!stack.Collectible.Code.Path.Contains("meat"))continue;
+ while(stack.StackSize>0){
+ var eater=eaters.OrderByDescending(e=>e.Hunger).FirstOrDefault(e=>e.Hunger>.001f);if(eater==null)break;
+ eater.Feed(p.MeatHungerRestored);stack.StackSize--;
+ }
+ if(stack.StackSize<=0)slot.Itemstack=null;slot.MarkDirty();
+ }
+ }
+}
