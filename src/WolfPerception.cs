@@ -19,6 +19,7 @@ public sealed class WolfPerception {
  public IEnumerable<Encounter> Encounters=>encounters.Values;
  readonly Dictionary<long,(ComfortStage Stage,Relationship Relation,bool Provoked,Decision Decision)> decisions=new();
  public WolfPerception(SpeciesProfile profile,Familiarity familiarity){this.profile=profile;this.familiarity=familiarity;}
+ public static bool Ignored(Entity? e)=>e is EntityPlayer player&&player.Player?.WorldData.CurrentGameMode==EnumGameMode.Creative;
  static Vector3 Position(Entity e)=>new((float)e.Pos.X,(float)e.Pos.Y+.65f,(float)e.Pos.Z);
  static float Opacity(Block b){
  string c=b.Code.Path;
@@ -53,10 +54,11 @@ public sealed class WolfPerception {
  var wind=new Vector3((float)w.X,(float)w.Y,(float)w.Z);
  float radius=Math.Max(profile.SmellRange*4f,Math.Max(profile.VisionRange,profile.HearingRange));
  foreach(var id in contacts.Keys.ToArray()){
+ if(Ignored(wolf.World.GetEntityById(id))){contacts.Remove(id);decisions.Remove(id);aggressionEvents.Remove(id);visits.Remove(id);continue;}
  var old=contacts[id];float memory=Math.Max(0,1-(float)Math.Max(0,now-old.LastSeen)/.25f);
  if(memory<=0)contacts.Remove(id);else contacts[id]=old with{Sight=0,Smell=0,Hearing=0,Memory=memory};
  }
- foreach(var e in wolf.World.GetEntitiesAround(wolf.Pos.XYZ,radius,radius,e=>(e is EntityAgent||NoiseBehavior.Active(e))&&e.Alive&&e.IsInteractable&&e.EntityId!=wolf.EntityId&&e.Pos.Dimension==wolf.Pos.Dimension)){
+ foreach(var e in wolf.World.GetEntitiesAround(wolf.Pos.XYZ,radius,radius,e=>(e is EntityAgent||NoiseBehavior.Active(e))&&!Ignored(e)&&e.Alive&&e.IsInteractable&&e.EntityId!=wolf.EntityId&&e.Pos.Dimension==wolf.Pos.Dimension)){
  var pos=Position(e);float distance=Vector3.Distance(origin,pos);if(distance>radius)continue;
  var opacity=Trace(wolf,origin,pos).ToArray();
  float scent=1,sound=1;foreach(float obstruction in opacity){scent*=1-.8f*obstruction;sound*=1-.45f*obstruction;}

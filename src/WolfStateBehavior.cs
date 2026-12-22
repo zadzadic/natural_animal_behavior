@@ -83,7 +83,7 @@ public sealed class WolfStateBehavior : EntityBehavior {
  if(damage<=0)return;
  var attacker=source.CauseEntity;
  var t=entity.WatchedAttributes.GetTreeAttribute(Key);
- if(attacker==null||attacker==entity||t==null)return;
+ if(attacker==null||attacker==entity||t==null||WolfPerception.Ignored(attacker))return;
  t.SetLong("lastAggressor",attacker.EntityId);
  t.SetDouble("lastAggressionHours",entity.World.Calendar.TotalHours);
  entity.WatchedAttributes.MarkPathDirty(Key);
