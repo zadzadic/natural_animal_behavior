@@ -24,7 +24,7 @@ public sealed class NabModSystem : ModSystem {
  api.Event.OnEntitySpawn += AttachWolf;
  api.Event.OnEntitySpawn += e=>{if(e is not EntityAgent)NoiseBehavior.Emit(e);};
  api.Event.DidBreakBlock += (player,id,sel)=>NoiseBehavior.Emit(player.Entity);
- api.Logger.Notification("NAB 0.6.0 native AI gating loaded.");
+ api.Logger.Notification("NAB 0.7.0 native action executor loaded.");
  }
  void AttachWolf(Entity entity){
  if(entity is EntityAgent && entity.GetBehavior<NoiseBehavior>()==null)entity.AddBehavior(new NoiseBehavior(entity));
