@@ -43,7 +43,7 @@ public sealed class WolfStateBehavior : EntityBehavior {
  state.GroupId=(entity as EntityAgent)?.HerdId??0;
  var t=entity.WatchedAttributes.GetTreeAttribute(Key);
  if(t==null){t=new TreeAttribute();entity.WatchedAttributes[Key]=t;}
- home.Save(t);t.SetString("huntStatus",Hunt.Status);
+ home.Save(t);t.SetString("huntStatus",Hunt.Status);t.SetString("execution",gate?.Status??"Initializing");
  t.SetFloat("hunger",state.Hunger);
  t.SetDouble("lastHours",state.LastUpdateHours??0);
  t.SetLong("groupId",state.GroupId);
