@@ -90,7 +90,7 @@ public sealed class WolfPerception {
  string code=e.Code.Path;
  bool conspecific=code.StartsWith(profile.Code);
  bool sameGroup=conspecific&&animal.GroupId!=0&&agent.HerdId==animal.GroupId;
- bool prey=profile.PreyCodes.Any(p=>p.EndsWith("*")?code.StartsWith(p.TrimEnd('*')):code==p);
+ bool prey=WolfHunt.Eligible(wolf,e,profile);
  var relation=sameGroup?Relationship.GroupMember:conspecific?Relationship.Conspecific:prey?Relationship.PotentialPrey:Relationship.Other;
  bool provoked=state.GetLong("lastAggressor")==e.EntityId&&now-state.GetDouble("lastAggressionHours")<.25;
  var encounter=new Encounter{TargetId=e.EntityId,Relationship=relation,Distance=distance,InsideTerritory=animal.Contains(e.Pos.X,e.Pos.Z,profile.TerritoryRadius),Provoked=provoked,Threat=code.StartsWith("bear")?1:prey||sameGroup?0:conspecific?.5f:.35f,DetectionConfidence=Math.Max(sight,Math.Max(smell,hearing)),Familiarity=sameGroup?1:0};
@@ -119,6 +119,7 @@ public sealed class WolfPerception {
  }
  continue;
  }
+ if(prey&&!provoked){decisions[e.EntityId]=(stage,relation,false,new Decision(Response.Ignore,Motivation.None,0,0));continue;}
  if(!decisions.TryGetValue(e.EntityId,out var previous)||newAggression)
  decisions[e.EntityId]=(stage,relation,provoked,BehaviorController.Evaluate(profile,animal,encounter,stage));
  }
