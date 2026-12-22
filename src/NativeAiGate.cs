@@ -21,7 +21,8 @@ public sealed class NativeAiGate {
  Response lastResponse;
  bool moving;
  Vec3d? pursuitDestination, progressPosition;
- float stalled, attackTime;
+ float stalled, attackTime, pathUpdateTime;
+ bool pursuitPending;
  public string Status {get;private set;}="Idle";
  string? locomotion;
  void SetLocomotion(string? code){
@@ -40,11 +41,12 @@ public sealed class NativeAiGate {
  foreach(var task in nativeTasks)ai.TaskManager.RemoveTask(task);
  }
  void Stop(){
- ai.PathTraverser.Stop();SetMoving(false);pursuitDestination=null;
+ ai.PathTraverser.Stop();SetMoving(false);pursuitDestination=null;pursuitPending=false;pathUpdateTime=0;
  if(attack!=null){attack.FinishExecute(true);attack=null;}
  }
  void Done(){SetMoving(false);controller.Succeeded();}
- void Failed(){SetMoving(false);controller.Failed();}
+ void Failed(){pursuitPending=false;SetMoving(false);controller.Failed();}
+ void PursuitReached(){if(ai.PathTraverser.Ready&&pursuitDestination!=null)ai.PathTraverser.Retarget();}
  void Face(Vec3d pos){wolf.Pos.Yaw=(float)Math.Atan2(pos.X-wolf.Pos.X,pos.Z-wolf.Pos.Z);}
  Vec3d Avoid(Vec3d dest){
  if(!perception.TryWary(out var target))return dest;
@@ -69,8 +71,17 @@ public sealed class NativeAiGate {
  if(attackTime>5||!attack.ContinueExecute(dt)){attack.FinishExecute(attackTime>5);attack=null;elapsed=1;}
  return;
  }
- elapsed+=dt;wanderDelay-=dt;if(elapsed<1)return;elapsed=0;
- if(moving){if(progressPosition!=null&&progressPosition.DistanceTo(wolf.Pos.XYZ)<.2)stalled++;else stalled=0;if(stalled>=3){Stop();stalled=0;controller.Failed();Status="Stalled path: retrying";}}else stalled=0;
+ bool chasing=choice.Response==Response.Attack&&choice.Id!=0;
+ pathUpdateTime+=dt;
+ if(chasing&&pursuitPending){
+ if(!ai.PathTraverser.Ready){Status="Calculating pursuit path";return;}
+ pursuitPending=false;SetMoving(ai.PathTraverser.Active,true);
+ }
+ if(chasing&&moving&&ai.PathTraverser.Ready&&perception.TryPosition(choice.Id,out var livePosition,out _)){
+ ai.PathTraverser.CurrentTarget?.Set(livePosition.X,livePosition.Y,livePosition.Z);
+ }
+ elapsed+=dt;wanderDelay-=dt;if(elapsed<(chasing?.75f:1f))return;elapsed=0;
+ if(moving&&!chasing){if(progressPosition!=null&&progressPosition.DistanceTo(wolf.Pos.XYZ)<.2)stalled++;else stalled=0;if(stalled>=3){Stop();stalled=0;controller.Failed();Status="Stalled path: retrying";}}else stalled=0;
  progressPosition=wolf.Pos.XYZ;
  Status=moving?"Moving":"Selecting action";
  var target=choice.Id==0?null:wolf.World.GetEntityById(choice.Id);
@@ -88,7 +99,7 @@ public sealed class NativeAiGate {
  
  double dx=pos.X-wolf.Pos.X,dy=pos.Y-wolf.Pos.Y,dz=pos.Z-wolf.Pos.Z;
  double distance=Math.Sqrt(dx*dx+dy*dy+dz*dz);
- if(choice.Response==Response.Attack&&moving&&pursuitDestination!=null&&pursuitDestination.DistanceTo(pos)>2){Stop();}
+ if(chasing&&moving&&!ai.PathTraverser.Active)SetMoving(false);
  switch(choice.Response){
  case Response.Investigate:case Response.Play:
  if(!sensed){Stop();break;}
@@ -114,6 +125,16 @@ public sealed class NativeAiGate {
  attack=task;attackTime=0;attack.StartExecute();Status="Melee execution";break;
  }
  if(attack==null){Status="No compatible melee task";controller.Failed();}
+ }else if(chasing&&distance>.35){
+ if(!ai.PathTraverser.Ready)return;
+ if(!moving){
+ pursuitDestination=pos.Clone();pathUpdateTime=0;pursuitPending=true;
+ ai.PathTraverser.NavigateTo_Async(pos.Clone(),profile.RunSpeed*1.5f,.35f,PursuitReached,Failed,Failed,2000,1,null);
+ Status="Calculating pursuit path";
+ }else if(pathUpdateTime>=.75f&&pursuitDestination!=null&&pursuitDestination.DistanceTo(pos)>2){
+ pursuitDestination=pos.Clone();pathUpdateTime=0;
+ ai.PathTraverser.NavigateTo(pos.Clone(),profile.RunSpeed*1.5f,.35f,PursuitReached,Failed,null,false,2000,1,null);
+ }
  }else if(!moving&&distance> (choice.Response==Response.Approach&&goal!=Goal.AcquireFood?3:.35)){
  pursuitDestination=pos;
  SetMoving(ai.PathTraverser.NavigateTo(pos,choice.Response==Response.Attack?(profile.RunSpeed*1.5f):(profile.WalkSpeed*1.25f),choice.Response==Response.Approach&&goal!=Goal.AcquireFood?3:.35f,Done,Failed,Failed,true),choice.Response==Response.Attack);
