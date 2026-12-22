@@ -50,7 +50,7 @@ public sealed class NativeAiGate {
  var target=choice.Id==0?null:wolf.World.GetEntityById(choice.Id);
  if(choice.Id==0||choice.Response==Response.Ignore||!perception.TryPosition(choice.Id,out var pos,out bool sensed)){
  if(moving||wanderDelay>0)return;
- if(!state.HasShelter){if(home.Destination is {} destination){wanderDelay=2;SetMoving(ai.PathTraverser.NavigateTo(destination,profile.WalkSpeed,.8f,()=>{SetMoving(false);home.Arrived();},()=>{SetMoving(false);home.Failed();},()=>{SetMoving(false);home.Failed();},true));}return;}
+ if(home.Searching){if(home.Destination is {} destination){wanderDelay=2;bool started=ai.PathTraverser.NavigateTo(destination,profile.WalkSpeed,.8f,()=>{SetMoving(false);home.Arrived();},()=>{SetMoving(false);home.Failed();},()=>{SetMoving(false);home.Failed();},true);SetMoving(started);if(!started)home.Failed();}return;}
  wanderDelay=5+(float)wolf.World.Rand.NextDouble()*10;
  double angle=wolf.World.Rand.NextDouble()*Math.PI*2;
  var dest=new Vec3d(wolf.Pos.X+Math.Sin(angle)*8,wolf.Pos.Y,wolf.Pos.Z+Math.Cos(angle)*8);
