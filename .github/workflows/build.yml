@@ -19,6 +19,6 @@ jobs:
       - run: bash build.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: NAB-0.1.0
+          name: NAB-0.2.0
           path: dist/*.zip
           if-no-files-found: error
