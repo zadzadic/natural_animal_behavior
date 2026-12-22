@@ -10,6 +10,7 @@ public sealed class WolfStateBehavior : EntityBehavior {
  readonly WolfHome home;
  public WolfHunt Hunt {get;}
  public float Hunger=>state.Hunger;
+ public void IncreaseHunger(){state.UpdateHunger(profile,entity.World.Calendar.TotalHours);state.Hunger=Math.Clamp(state.Hunger+.1f,0,1);Save();}
  public void Feed(float amount){state.Feed(amount);entity.WatchedAttributes.SetDouble("lastMealEatenTotalHours",entity.World.Calendar.TotalHours);Save();}
  float elapsed;
  public const string Key="nabState";
