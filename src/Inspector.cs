@@ -11,9 +11,12 @@ public sealed class Inspector : GuiDialog, IRenderer {
  bool locked, visuals;
  float elapsed;
  bool AltHeld => api.Input.KeyboardKeyStateRaw[(int)GlKeys.AltLeft] || api.Input.KeyboardKeyStateRaw[(int)GlKeys.AltRight];
- public override bool PrefersUngrabbedMouse => AltHeld;
+ public override EnumDialogType DialogType => EnumDialogType.HUD;
+ public override bool Focusable => false;
+ public override bool PrefersUngrabbedMouse => false;
+ public override bool DisableMouseGrab => AltHeld;
  public override bool ShouldReceiveMouseEvents()=>IsOpened() && AltHeld;
- public override bool ShouldReceiveKeyboardEvents()=>IsOpened() && AltHeld;
+ public override bool ShouldReceiveKeyboardEvents()=>false;
  public override string ToggleKeyCombinationCode => null!;
  public double RenderOrder => 0.5;
  public int RenderRange => 256;
