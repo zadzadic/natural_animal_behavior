@@ -20,7 +20,7 @@ public sealed class NabModSystem : ModSystem {
  api.StoreModConfig(Wolf,"naturalanimalbehavior-wolf.json");
  api.Event.OnEntityLoaded += AttachWolf;
  api.Event.OnEntitySpawn += AttachWolf;
- api.Logger.Notification("NAB 0.3.0 framework loaded; vanilla AI unchanged.");
+ api.Logger.Notification("NAB 0.4.0 framework loaded; vanilla AI unchanged.");
  }
  void AttachWolf(Entity entity){
  if(entity.Code?.Path.StartsWith("wolf")!=true||entity.GetBehavior<WolfStateBehavior>()!=null)return;
