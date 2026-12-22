@@ -28,6 +28,7 @@ public sealed class WolfPerception {
  int hungerBand=-1;
  float previousHealth=1;
 
+ public bool AllowsHunt=>Objective==null||Objective.Priority>=6;
  public Motivation SelectedMotivation {get;private set;}
  public (long Id,Response Response) Selected {get;private set;}
  static int Priority(Decision d)=>d.Response==Response.Flee?1:d.Motivation==Motivation.Defensive?2:d.Motivation==Motivation.ConspecificTerritorial?4:d.Motivation==Motivation.Territorial?5:d.Motivation==Motivation.Predatory?6:7;
