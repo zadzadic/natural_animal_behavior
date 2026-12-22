@@ -56,7 +56,7 @@ public sealed class Inspector : GuiDialog, IRenderer {
  Sphere(profile.HearingRange,unchecked((int)0xff4080ff));
  double shift=profile.SmellRange*0.25;
  Sphere(profile.SmellRange,unchecked((int)0xffffb040),-Math.Clamp(wind.X,-1,1)*shift,-Math.Clamp(wind.Z,-1,1)*shift);
- double yaw=p.Yaw, half=profile.VisionFovDegrees*Math.PI/360, range=profile.VisionRange;
+ double yaw=p.Yaw, half=profile.FieldOfView*Math.PI/360, range=profile.VisionRange;
  int green=unchecked((int)0xff40ff60);
  for(int i=0;i<24;i++){double a=yaw-half+2*half*i/24,b=yaw-half+2*half*(i+1)/24;Line(Math.Sin(a)*range,0,Math.Cos(a)*range,Math.Sin(b)*range,0,Math.Cos(b)*range,green);}
  foreach(double a in new[]{yaw-half,yaw+half})Line(0,0,0,Math.Sin(a)*range,0,Math.Cos(a)*range,green);
