@@ -31,15 +31,15 @@ public sealed class Inspector : GuiDialog, IRenderer {
  public override bool PrefersUngrabbedMouse => false;
  public override bool DisableMouseGrab => interactive;
  public override bool ShouldReceiveMouseEvents()=>IsOpened() && interactive;
- public override bool ShouldReceiveKeyboardEvents()=>false;
+ public override bool ShouldReceiveKeyboardEvents()=>IsOpened() && interactive;
  public override string ToggleKeyCombinationCode => null!;
  public double RenderOrder => 0.5;
  public int RenderRange => 256;
  public Inspector(ICoreClientAPI api, SpeciesProfile profile,Action<long> increaseHunger,Action<long,long> setPack):base(api) {
  this.api=api; this.profile=profile;
- var bounds=ElementBounds.Fixed(0,0,420,805).WithAlignment(EnumDialogArea.RightMiddle);
+ var bounds=ElementBounds.Fixed(0,0,420,850).WithAlignment(EnumDialogArea.RightMiddle);
  SingleComposer=api.Gui.CreateCompo("nab-inspector",bounds)
- .AddShadedDialogBG(ElementBounds.Fixed(0,0,420,805))
+ .AddShadedDialogBG(ElementBounds.Fixed(0,0,420,850))
  .AddDialogTitleBar("NAB Animal Inspector",()=>TryClose())
  .AddDynamicText("Look at a wolf",CairoFont.WhiteSmallText(),ElementBounds.Fixed(12,40,396,625),"info")
  .AddSmallButton("Lock",()=>{locked=!locked; Refresh();return true;},ElementBounds.Fixed(12,675,110,30))
@@ -49,6 +49,8 @@ public sealed class Inspector : GuiDialog, IRenderer {
  .AddSmallButton("Pack -1",()=>{if(target!=null)setPack(target.EntityId,Math.Max(0,(target.WatchedAttributes.GetTreeAttribute(WolfStateBehavior.Key)?.GetLong("groupId")??0)-1));return true;},ElementBounds.Fixed(12,755,120,30))
  .AddSmallButton("Pack +1",()=>{if(target!=null)setPack(target.EntityId,(target.WatchedAttributes.GetTreeAttribute(WolfStateBehavior.Key)?.GetLong("groupId")??0)+1);return true;},ElementBounds.Fixed(142,755,120,30))
  .AddSmallButton("Solo",()=>{if(target!=null)setPack(target.EntityId,0);return true;},ElementBounds.Fixed(272,755,130,30))
+ .AddTextInput(ElementBounds.Fixed(12,795,250,30),null,CairoFont.WhiteSmallText(),"packId")
+ .AddSmallButton("Set Pack",()=>{if(target!=null&&long.TryParse(SingleComposer.GetTextInput("packId").GetText(),out long id)&&id>=0)setPack(target.EntityId,id);return true;},ElementBounds.Fixed(272,795,130,30))
  .Compose();
  api.Event.RegisterRenderer(this,EnumRenderStage.Opaque,"nab-inspector");
  }
