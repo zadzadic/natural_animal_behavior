@@ -8,6 +8,8 @@ public sealed class WolfPerception {
  sealed record Contact(long Id,string Code,Vector3 Position,float Sight,float Smell,float Hearing,double LastSeen,float Memory);
  readonly Dictionary<long,Contact> contacts=new();
  readonly SpeciesProfile profile;
+ public (long Id,Response Response) Selected {get;private set;}
+ static int Priority(Decision d)=>d.Response==Response.Flee?1:d.Motivation==Motivation.Defensive?2:d.Motivation==Motivation.ConspecificTerritorial?4:d.Motivation==Motivation.Territorial?5:d.Motivation==Motivation.Predatory?6:7;
  readonly Dictionary<long,(ComfortStage Stage,Relationship Relation,bool Provoked,Decision Decision)> decisions=new();
  public WolfPerception(SpeciesProfile profile){this.profile=profile;}
  static Vector3 Position(Entity e)=>new((float)e.Pos.X,(float)e.Pos.Y+.65f,(float)e.Pos.Z);
@@ -71,6 +73,9 @@ public sealed class WolfPerception {
  decisions[e.EntityId]=(stage,relation,provoked,BehaviorController.Evaluate(profile,animal,encounter));
  }
  foreach(var id in decisions.Keys.Where(id=>!seen.Contains(id)).ToArray())decisions.Remove(id);
+ var candidates=decisions.Where(x=>x.Value.Decision.Response!=Response.Ignore).OrderBy(x=>Priority(x.Value.Decision)).ThenBy(x=>x.Value.Stage).ThenBy(x=>x.Key==Selected.Id?0:1).ToArray();
+ Selected=candidates.Length==0?(0,Response.Ignore):(candidates[0].Key,candidates[0].Value.Decision.Response);
+ state.SetString("activeDecision",$"{Selected.Response} #{Selected.Id}");
  state.SetString("decisionSummary",string.Join("\n",decisions.OrderBy(x=>x.Value.Stage).Take(4).Select(x=>$"{contacts[x.Key].Code}: {x.Value.Stage} / {x.Value.Decision.Response}")));
  var tree=new TreeAttribute();
  foreach(var c in contacts.Values.OrderByDescending(c=>Math.Max(c.Sight,Math.Max(c.Smell,c.Hearing))).Take(16)){
