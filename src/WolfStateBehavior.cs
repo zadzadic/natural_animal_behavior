@@ -52,7 +52,7 @@ public sealed class WolfStateBehavior : EntityBehavior {
  }
  public override void OnGameTick(float dt){
  if(gate==null && entity.GetBehavior<Vintagestory.GameContent.EntityBehaviorTaskAI>() is { } ai)gate=new NativeAiGate(entity,ai,perception,profile,state,home);
- gate?.Tick(dt);elapsed+=dt;if(elapsed>=1){elapsed=0;if(entity.Alive&&entity.State==EnumEntityState.Active)home.Update();Save();if(entity.Alive && entity.WatchedAttributes.GetTreeAttribute(Key) is ITreeAttribute t){perception.Update(entity,t,state);entity.WatchedAttributes.MarkPathDirty(Key);}}}
+ gate?.Tick(dt);elapsed+=dt;if(elapsed>=1){elapsed=0;if(entity.Alive&&entity.State==EnumEntityState.Active)home.Update(perception.Selected.Id==0);Save();if(entity.Alive && entity.WatchedAttributes.GetTreeAttribute(Key) is ITreeAttribute t){perception.Update(entity,t,state);entity.WatchedAttributes.MarkPathDirty(Key);}}}
  public override void OnEntityDespawn(EntityDespawnData reason){gate?.Dispose();gate=null;base.OnEntityDespawn(reason);}
  public override void OnEntityReceiveDamage(DamageSource source,ref float damage){
  if(damage<=0)return;
