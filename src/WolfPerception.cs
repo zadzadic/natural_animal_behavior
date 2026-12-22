@@ -8,6 +8,7 @@ public sealed class WolfPerception {
  sealed record Contact(long Id,string Code,Vector3 Position,float Sight,float Smell,float Hearing,double LastSeen,float Memory);
  readonly Dictionary<long,Contact> contacts=new();
  readonly SpeciesProfile profile;
+ readonly Dictionary<long,(ComfortStage Stage,Relationship Relation,bool Provoked,Decision Decision)> decisions=new();
  public WolfPerception(SpeciesProfile profile){this.profile=profile;}
  static Vector3 Position(Entity e)=>new((float)e.Pos.X,(float)e.Pos.Y+.65f,(float)e.Pos.Z);
  static float Opacity(Block b){
@@ -33,8 +34,9 @@ public sealed class WolfPerception {
  yield return Opacity(observer.World.BlockAccessor.GetBlock(new BlockPos(x,y,z,observer.Pos.Dimension)));
  }
  }
- public void Update(Entity wolf,ITreeAttribute state){
+ public void Update(Entity wolf,ITreeAttribute state,AnimalState animal){
  double now=wolf.World.Calendar.TotalHours;
+ var seen=new HashSet<long>();
  var origin=Position(wolf);float yaw=wolf.Pos.Yaw;
  var forward=new Vector3(MathF.Sin(yaw),0,MathF.Cos(yaw));
  var w=wolf.World.BlockAccessor.GetWindSpeedAt(wolf.Pos.XYZ);
@@ -55,7 +57,21 @@ public sealed class WolfPerception {
  float hearing=Perception.Hearing(profile,distance,NoiseBehavior.Active(e)?1:Math.Clamp(.15f+speed*8,0,1),sound);
  if(Math.Max(sight,Math.Max(smell,hearing))<.05f)continue;
  contacts[e.EntityId]=new(e.EntityId,e.Code.Path,pos,sight,smell,hearing,now,1);
+ if(e is not EntityAgent agent)continue;
+ seen.Add(e.EntityId);
+ string code=e.Code.Path;
+ bool conspecific=code.StartsWith(profile.Code);
+ bool sameGroup=conspecific&&animal.GroupId!=0&&agent.HerdId==animal.GroupId;
+ bool prey=profile.PreyCodes.Any(p=>p.EndsWith("*")?code.StartsWith(p.TrimEnd('*')):code==p);
+ var relation=sameGroup?Relationship.GroupMember:conspecific?Relationship.Conspecific:prey?Relationship.PotentialPrey:Relationship.Other;
+ bool provoked=state.GetLong("lastAggressor")==e.EntityId&&now-state.GetDouble("lastAggressionHours")<.25;
+ var encounter=new Encounter{TargetId=e.EntityId,Relationship=relation,Distance=distance,InsideTerritory=animal.Contains(e.Pos.X,e.Pos.Z,profile.TerritoryRadius),Provoked=provoked,Threat=code.StartsWith("bear")?1:prey||sameGroup?0:conspecific?.5f:.35f,DetectionConfidence=Math.Max(sight,Math.Max(smell,hearing)),Familiarity=sameGroup?1:0};
+ var stage=ComfortRange.Stage(profile,encounter);
+ if(!decisions.TryGetValue(e.EntityId,out var previous)||previous.Stage!=stage||previous.Relation!=relation||previous.Provoked!=provoked)
+ decisions[e.EntityId]=(stage,relation,provoked,BehaviorController.Evaluate(profile,animal,encounter));
  }
+ foreach(var id in decisions.Keys.Where(id=>!seen.Contains(id)).ToArray())decisions.Remove(id);
+ state.SetString("decisionSummary",string.Join("\n",decisions.OrderBy(x=>x.Value.Stage).Take(4).Select(x=>$"{contacts[x.Key].Code}: {x.Value.Stage} / {x.Value.Decision.Response}")));
  var tree=new TreeAttribute();
  foreach(var c in contacts.Values.OrderByDescending(c=>Math.Max(c.Sight,Math.Max(c.Smell,c.Hearing))).Take(16)){
  var t=new TreeAttribute();t.SetString("code",c.Code);t.SetFloat("sight",c.Sight);t.SetFloat("smell",c.Smell);t.SetFloat("hearing",c.Hearing);t.SetFloat("memory",c.Memory);t.SetDouble("lastSeen",c.LastSeen);t.SetFloat("x",c.Position.X);t.SetFloat("y",c.Position.Y);t.SetFloat("z",c.Position.Z);tree[c.Id.ToString()]=t;
