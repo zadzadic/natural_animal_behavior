@@ -1,0 +1,73 @@
+using System.Numerics;
+namespace NaturalAnimalBehavior;
+public enum SocialStructure { Solitary, Pair, Pack, Herd }
+public enum Relationship { GroupMember, Conspecific, PotentialPrey, Other }
+public enum Motivation { None, ConspecificTerritorial, Territorial, Predatory, Defensive }
+public enum Response { Ignore, Observe, Withdraw, Flee, Threaten, Attack }
+public sealed class SpeciesProfile {
+ public string Code {get;set;} = "wolf";
+ public SocialStructure SocialStructure {get;set;} = SocialStructure.Pack;
+ public float TerritoryRadius {get;set;}=96; public float HomeRangeRadius {get;set;}=256;
+ public float FoodConsumptionPerHour {get;set;}=.025f;
+ public float ConspecificAggression {get;set;}=.8f;
+ public float TerritorialAggression {get;set;}=.35f;
+ public float PredatoryAggression {get;set;}=.9f;
+ public float DefensiveAggression {get;set;}=1;
+ public float BaseCourage {get;set;}=.15f;
+ public float HungerWeight {get;set;}=.4f;
+ public float TerritoryWeight {get;set;}=.2f;
+ public float HealthWeight {get;set;}=.8f;
+ public float SocialSupportWeight {get;set;}=.4f;
+ public float ThreatWeight {get;set;}=.9f;
+ public float TimeOfDayWeight {get;set;}=.15f;
+ public float VisionRange {get;set;}=32;
+ public float FieldOfView {get;set;}=200;
+ public float SmellRange {get;set;}=64;
+ public float HearingRange {get;set;}=48;
+ public float NightVision {get;set;}=.65f;
+ public string[] PreyCodes {get;set;}=["hare-*","deer-*","sheep-*","goat-*","chicken-*"];
+}
+public sealed class AnimalState {
+ public long EntityId {get;set;} public long GroupId {get;set;}
+ public float Hunger {get;set;} public float Health {get;set;}=1;
+ public double HomeX {get;set;} public double HomeY {get;set;} public double HomeZ {get;set;}
+ public bool HasTerritory {get;set;}
+ public double ShelterX {get;set;} public double ShelterY {get;set;} public double ShelterZ {get;set;}
+ public bool HasShelter {get;set;}
+ public double? LastUpdateHours {get;set;}
+ public void UpdateHunger(SpeciesProfile p,double now) { if(LastUpdateHours is double last) Hunger=Math.Clamp(Hunger+(float)Math.Max(0,now-last)*p.FoodConsumptionPerHour,0,1); LastUpdateHours=now; }
+ public void Feed(float nutrition)=>Hunger=Math.Clamp(Hunger-nutrition,0,1);
+ public bool Contains(double x,double z,float radius)=>HasTerritory && Math.Pow(x-HomeX,2)+Math.Pow(z-HomeZ,2)<=radius*radius;
+}
+public sealed class Encounter {
+ public long TargetId {get;set;} public Relationship Relationship {get;set;}
+ public bool InsideTerritory {get;set;} public bool Provoked {get;set;} public bool EscapeAvailable {get;set;}=true;
+ public float Threat {get;set;} public float SocialSupport {get;set;} public float TimeOfDaySuitability {get;set;} public float DetectionConfidence {get;set;} public float Distance {get;set;}
+}
+public readonly record struct Decision(Response Response,Motivation Motivation,float FightScore,float Intensity);
+public static class BehaviorController {
+ public static (Motivation,float) Aggression(SpeciesProfile p,AnimalState a,Encounter e) => e.Provoked ? (Motivation.Defensive,p.DefensiveAggression) : e.Relationship switch {
+ Relationship.GroupMember => (Motivation.None,0), Relationship.PotentialPrey => (Motivation.Predatory,p.PredatoryAggression*a.Hunger), Relationship.Conspecific when e.InsideTerritory => (Motivation.ConspecificTerritorial,p.ConspecificAggression), Relationship.Other when e.InsideTerritory => (Motivation.Territorial,p.TerritorialAggression), _ => (Motivation.None,0) };
+ public static Decision Evaluate(SpeciesProfile p,AnimalState a,Encounter e) {
+ var (m,i)=Aggression(p,a,e);
+ float s=Math.Clamp(p.BaseCourage+(a.Health-1)*p.HealthWeight+e.SocialSupport*p.SocialSupportWeight-e.Threat*p.ThreatWeight+e.TimeOfDaySuitability*p.TimeOfDayWeight+(e.InsideTerritory?p.TerritoryWeight:0)+(m==Motivation.Predatory?a.Hunger*p.HungerWeight:0),-1,1);
+ Response r=e.DetectionConfidence<.1f&&!e.Provoked?Response.Ignore:e.Provoked&&!e.EscapeAvailable?Response.Attack:s<-.5f?Response.Flee:s<-.1f?Response.Withdraw:i<.2f?Response.Observe:s<.3f?(m==Motivation.Predatory?Response.Observe:Response.Threaten):Response.Attack;
+ return new(r,m,s,i);
+ }
+}
+public static class Perception {
+ public static float Vision(SpeciesProfile p,Vector3 eye,Vector3 forward,Vector3 target,float light,IEnumerable<float> opacity) {
+ var delta=target-eye; float d=delta.Length(); if(p.VisionRange<=0||d>p.VisionRange)return 0; if(d<.001f)return 1; if(forward.LengthSquared()<.001f)return 0;
+ if(MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(forward),delta/d),-1,1))*180/MathF.PI>p.FieldOfView/2)return 0;
+ float v=1; foreach(float o in opacity) v*=1-Math.Clamp(o,0,1);
+ return v*Math.Clamp(light+(1-light)*p.NightVision,0,1)*(1-d/p.VisionRange);
+ }
+ public static float Smell(SpeciesProfile p,Vector3 animal,Vector3 target,Vector3 wind,float strength,float permeability) {
+ var delta=animal-target; float d=delta.Length(),w=wind.Length(); if(d<.001f)return Math.Clamp(strength*permeability,0,1);
+ float range=p.SmellRange*(1+(w>.001f?Vector3.Dot(wind/w,delta/d)*Math.Clamp(w,0,1)*.75f:0));
+ return range<=0||d>range?0:Math.Clamp((1-d/range)*strength*permeability,0,1);
+ }
+ public static float Hearing(SpeciesProfile p,float distance,float noise,float transmission) {float r=p.HearingRange*noise;return r<=0||distance>=r?0:Math.Clamp((1-distance/r)*noise*transmission,0,1);}
+ public static readonly IReadOnlyDictionary<string,float> Opacity=new Dictionary<string,float>{{"air",0},{"glass",0},{"shortgrass",.05f},{"tallgrass",.25f},{"bush",.6f},{"leaves",.75f},{"densefoliage",.9f},{"opaque",1}};
+}
+public interface INutritionProvider { bool TryGetHunger(long entityId,out float hunger); }
