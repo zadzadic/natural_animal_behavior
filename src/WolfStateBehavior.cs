@@ -10,7 +10,7 @@ public sealed class WolfStateBehavior : EntityBehavior {
  readonly WolfHome home;
  float elapsed;
  public const string Key="nabState";
- public WolfStateBehavior(Entity entity,SpeciesProfile profile):base(entity){this.profile=profile;perception=new WolfPerception(profile);home=new WolfHome(entity,profile,state);}
+ public WolfStateBehavior(Entity entity,SpeciesProfile profile,Familiarity familiarity):base(entity){this.profile=profile;perception=new WolfPerception(profile,familiarity);home=new WolfHome(entity,profile,state);}
  public override string PropertyName()=>Key;
  public void Restore(){
  var t=entity.WatchedAttributes.GetTreeAttribute(Key);
