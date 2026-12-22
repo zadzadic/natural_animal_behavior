@@ -3,10 +3,19 @@ namespace NaturalAnimalBehavior;
 public enum SocialStructure { Solitary, Pair, Pack, Herd }
 public enum Relationship { GroupMember, Conspecific, PotentialPrey, Other }
 public enum Motivation { None, ConspecificTerritorial, Territorial, Predatory, Defensive }
-public enum Response { Ignore, Observe, Withdraw, Flee, Threaten, Attack }
+public enum Response { Ignore, Observe, Withdraw, Flee, Threaten, Attack, Approach }
+public enum ComfortStage { Critical=1, Discomfort=2, Awareness=3, Indifference=4 }
+public static class ComfortRange {
+ public const float Critical=4, Discomfort=12, Awareness=24;
+ public static float Multiplier(SpeciesProfile p,Encounter e)=>Math.Clamp(p.ComfortMultiplier*(1+e.Threat*p.ThreatComfortWeight)*(e.InsideTerritory?p.TerritoryComfortMultiplier:1)*(1-e.Familiarity*.75f)*(1-e.Domestication*.75f)*(1+e.OffspringProtection),.1f,10);
+ public static ComfortStage Stage(SpeciesProfile p,Encounter e){float m=Multiplier(p,e);return e.Distance<=Critical*m?ComfortStage.Critical:e.Distance<=Discomfort*m?ComfortStage.Discomfort:e.Distance<=Awareness*m?ComfortStage.Awareness:ComfortStage.Indifference;}
+}
 public sealed class SpeciesProfile {
  public string Code {get;set;} = "wolf";
  public SocialStructure SocialStructure {get;set;} = SocialStructure.Pack;
+ public float ComfortMultiplier {get;set;}=1;
+ public float ThreatComfortWeight {get;set;}=.5f;
+ public float TerritoryComfortMultiplier {get;set;}=1.25f;
  public float TerritoryRadius {get;set;}=96; public float HomeRangeRadius {get;set;}=256;
  public float FoodConsumptionPerHour {get;set;}=.025f;
  public float ConspecificAggression {get;set;}=.8f;
@@ -40,6 +49,7 @@ public sealed class AnimalState {
  public bool Contains(double x,double z,float radius)=>HasTerritory && Math.Pow(x-HomeX,2)+Math.Pow(z-HomeZ,2)<=radius*radius;
 }
 public sealed class Encounter {
+ public float Familiarity {get;set;} public float Domestication {get;set;} public float OffspringProtection {get;set;}
  public long TargetId {get;set;} public Relationship Relationship {get;set;}
  public bool InsideTerritory {get;set;} public bool Provoked {get;set;} public bool EscapeAvailable {get;set;}=true;
  public float Threat {get;set;} public float SocialSupport {get;set;} public float TimeOfDaySuitability {get;set;} public float DetectionConfidence {get;set;} public float Distance {get;set;}
@@ -51,7 +61,12 @@ public static class BehaviorController {
  public static Decision Evaluate(SpeciesProfile p,AnimalState a,Encounter e) {
  var (m,i)=Aggression(p,a,e);
  float s=Math.Clamp(p.BaseCourage+(a.Health-1)*p.HealthWeight+e.SocialSupport*p.SocialSupportWeight-e.Threat*p.ThreatWeight+e.TimeOfDaySuitability*p.TimeOfDayWeight+(e.InsideTerritory?p.TerritoryWeight:0)+(m==Motivation.Predatory?a.Hunger*p.HungerWeight:0),-1,1);
- Response r=e.DetectionConfidence<.1f&&!e.Provoked?Response.Ignore:e.Provoked&&!e.EscapeAvailable?Response.Attack:s<-.5f?Response.Flee:s<-.1f?Response.Withdraw:i<.2f?Response.Observe:s<.3f?(m==Motivation.Predatory?Response.Observe:Response.Threaten):Response.Attack;
+ var stage=ComfortRange.Stage(p,e);
+ Response r;
+ if(e.Provoked)r=!e.EscapeAvailable||s>=0?Response.Attack:Response.Flee;
+ else if(e.DetectionConfidence<.05f||e.Relationship==Relationship.GroupMember)r=Response.Ignore;
+ else if(e.Relationship==Relationship.PotentialPrey)r=i>=.2f&&s>=0?Response.Approach:Response.Ignore;
+ else r=stage switch {ComfortStage.Critical=>s>=0&&i>=.2f?Response.Attack:Response.Flee,ComfortStage.Discomfort=>s<0?Response.Withdraw:i>=.2f?Response.Approach:Response.Threaten,ComfortStage.Awareness=>Response.Observe,_=>Response.Ignore};
  return new(r,m,s,i);
  }
 }
