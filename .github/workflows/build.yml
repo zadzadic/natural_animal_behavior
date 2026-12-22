@@ -1,0 +1,24 @@
+name: Build NAB
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Download Vintage Story server
+        run: |
+          curl -fL --retry 3 https://cdn.vintagestory.at/gamefiles/stable/vs_server_linux-x64_1.22.7.tar.gz -o vs.tar.gz
+          mkdir -p /tmp/vs
+          tar -xzf vs.tar.gz -C /tmp/vs
+          api=$(find /tmp/vs -name VintagestoryAPI.dll -print -quit)
+          test -n "$api"
+          echo "VINTAGE_STORY=$(dirname "$api")" >> "$GITHUB_ENV"
+      - run: bash build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NAB-0.1.0
+          path: dist/*.zip
+          if-no-files-found: error
