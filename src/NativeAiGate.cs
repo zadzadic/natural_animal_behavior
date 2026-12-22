@@ -34,6 +34,11 @@ public sealed class NativeAiGate {
  void SetMoving(bool active,bool run=false){moving=active;SetLocomotion(active?(run?"run":"walk"):null);}
 
  IAiTask? attack;
+ Entity? biteTarget;
+ BiteHoldBehavior? grip;
+ float gripTime, nextBite;
+ void ReleaseGrip(){grip?.Release(wolf);grip=null;biteTarget=null;gripTime=0;}
+ bool GripValid()=>grip!=null&&biteTarget!=null&&biteTarget.Alive&&grip.HeldBy(wolf);
  public NativeAiGate(Entity wolf,EntityBehaviorTaskAI ai,WolfPerception perception,SpeciesProfile profile,AnimalState state,WolfHome home,WolfHunt hunt,DecisionController controller){
  this.wolf=wolf;this.ai=ai;this.perception=perception;this.profile=profile;this.state=state;this.home=home;this.hunt=hunt;this.controller=controller;
  nativeTasks=ai.TaskManager.AllTasks.ToArray();
@@ -41,6 +46,7 @@ public sealed class NativeAiGate {
  foreach(var task in nativeTasks)ai.TaskManager.RemoveTask(task);
  }
  void Stop(){
+ ReleaseGrip();
  ai.PathTraverser.Stop();SetMoving(false);pursuitDestination=null;pursuitPending=false;pathUpdateTime=0;
  if(attack!=null){attack.FinishExecute(true);attack=null;}
  }
@@ -66,9 +72,24 @@ public sealed class NativeAiGate {
  if(currentHunt!=huntId||huntRun!=hunt.Pursuing){Stop();huntId=currentHunt;huntRun=hunt.Pursuing;elapsed=1;}
  if(goal is Goal.AcquireFood or Goal.SearchFood)choice=currentHunt!=0&&hunt.Pursuing?(currentHunt,Response.Attack):(0,Response.Ignore);
  if(choice.Id!=lastId||choice.Response!=lastResponse){Stop();elapsed=1;lastId=choice.Id;lastResponse=choice.Response;}
+ if(grip!=null&&!GripValid()){Stop();elapsed=1;return;}
+ if(grip!=null){
+ gripTime+=dt;
+ if(gripTime>=10f&&BiteHoldBehavior.Ratio(wolf,biteTarget!)>.7){Stop();elapsed=1;return;}
+ wolf.Pos.Motion.X=wolf.Pos.Motion.Z=0;
+ Face(biteTarget!.Pos.XYZ);
+ if(attack==null){
+ Status="Holding prey";
+ if(BiteHoldBehavior.Ratio(wolf,biteTarget)<=.7&&gripTime>=nextBite){
+ nextBite=gripTime+1f;
+ StartBite(biteTarget);
+ }
+ return;
+ }
+ }
  if(attack!=null){
- Status="Melee execution";attackTime+=dt;
- if(attackTime>5||!attack.ContinueExecute(dt)){attack.FinishExecute(attackTime>5);attack=null;elapsed=1;}
+ Status=grip!=null?"Biting held prey":"Melee execution";attackTime+=dt;
+ if(attackTime>5||!attack.ContinueExecute(dt)){attack.FinishExecute(attackTime>5);attack=null;elapsed=1;if(grip==null)biteTarget=null;}
  return;
  }
  bool chasing=choice.Response==Response.Attack&&choice.Id!=0;
@@ -114,17 +135,7 @@ public sealed class NativeAiGate {
  case Response.Approach:case Response.Attack:
  if(sensed&&target!=null&&target.Alive&&distance<=2&&(choice.Response==Response.Attack||goal==Goal.AcquireFood)){
  Stop();Face(pos);
- // Reuse native melee execution, including hit checks, damage and animation.
- foreach(var task in nativeTasks.Where(t=>t.GetType().Name.Contains("MeleeAttack"))){
- if(task is AiTaskBaseTargetable legacy)legacy.targetEntity=target;
- else {
- var field=typeof(AiTaskBaseTargetableR).GetField("targetEntity",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.NonPublic);
- if(field==null||task is not AiTaskBaseTargetableR)continue;
- field.SetValue(task,target);
- }
- attack=task;attackTime=0;attack.StartExecute();Status="Melee execution";break;
- }
- if(attack==null){Status="No compatible melee task";controller.Failed();}
+ StartBite(target);
  }else if(chasing&&distance>.35){
  if(!ai.PathTraverser.Ready)return;
  if(!moving){
@@ -141,6 +152,26 @@ public sealed class NativeAiGate {
  }else if(!moving){Stop();Face(pos);Status=sensed?"Facing target":"At last known position";}
  break;
  }
+ }
+ void StartBite(Entity target){
+ biteTarget=target;
+ var observer=target.GetBehavior<BiteHoldBehavior>();
+ if(observer==null){observer=new BiteHoldBehavior(target);target.AddBehavior(observer);}
+ observer.ExpectBite(wolf,()=>{
+ if(biteTarget!=target||attack==null||!target.Alive||BiteHoldBehavior.Ratio(wolf,target)>1)return;
+ if(grip==null){grip=observer;grip.Hold(wolf);gripTime=0;nextBite=1f;}
+ });
+ // Reuse native melee execution, including hit checks, damage and animation.
+ foreach(var task in nativeTasks.Where(t=>t.GetType().Name.Contains("MeleeAttack"))){
+ if(task is AiTaskBaseTargetable legacy)legacy.targetEntity=target;
+ else {
+ var field=typeof(AiTaskBaseTargetableR).GetField("targetEntity",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.NonPublic);
+ if(field==null||task is not AiTaskBaseTargetableR)continue;
+ field.SetValue(task,target);
+ }
+ attack=task;attackTime=0;attack.StartExecute();Status="Melee execution";break;
+ }
+ if(attack==null){Status="No compatible melee task";controller.Failed();}
  }
  public void Dispose(){Stop();}
 }
