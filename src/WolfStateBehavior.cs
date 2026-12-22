@@ -60,8 +60,8 @@ public sealed class WolfStateBehavior : EntityBehavior {
  gate?.Tick(dt);elapsed+=dt;if(elapsed>=1){elapsed=0;Save();if(entity.Alive&&entity.State==EnumEntityState.Active&&entity.WatchedAttributes.GetTreeAttribute(Key) is ITreeAttribute t){perception.Update(entity,t,state);controller.Select(Options(),t);Hunt.Update(perception,controller.Current.Goal,controller.Current.Target);home.Update(controller.Current.Goal==Goal.Explore);Save();}}}
  IEnumerable<Opportunity> Options(){
  yield return new(Goal.Routine,0,Response.Ignore,.12f,1,.02f,0);
- if(home.Searching)yield return new(Goal.Explore,0,Response.Ignore,state.HasShelter?.35f:.65f,1,.12f,0);
- if(Hunt.CanJoin(0))yield return new(Goal.SearchFood,0,Response.Ignore,state.Hunger*.65f,.65f,.12f,0);
+ if(home.Searching)yield return new(Goal.Explore,0,Response.Ignore,(state.HasShelter?.23f:.53f)*(1-state.Hunger)+.12f,1,.12f,0);
+ if(Hunt.CanJoin(0))yield return new(Goal.SearchFood,0,Response.Ignore,.65f*state.Hunger*state.Hunger,1,.12f,0);
  foreach(var e in perception.Encounters){
  float proximity=Math.Clamp(1-e.Distance/32,0,1);
  float danger=e.Threat*proximity;
