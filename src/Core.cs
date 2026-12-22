@@ -19,6 +19,12 @@ public static class ComfortRange {
 public sealed class SpeciesProfile {
  public string Code {get;set;} = "wolf";
  public SocialStructure SocialStructure {get;set;} = SocialStructure.Pack;
+ public float MinimumShelter {get;set;}=.35f;
+ public float MinimumHabitat {get;set;}=.5f;
+ public float PreyPerWolf {get;set;}=2;
+ public int HomeSpacePerWolf {get;set;}=3;
+ public float ForagingRadius {get;set;}=96;
+ public float ExplorationMetersPerHour {get;set;}=120;
  public float WalkSpeed {get;set;}=.02f;
  public float RunSpeed {get;set;}=.045f;
  public float ComfortExitMargin {get;set;}=.25f;
@@ -51,12 +57,14 @@ public sealed class AnimalState {
  public float Hunger {get;set;} public float Health {get;set;}=1;
  public double HomeX {get;set;} public double HomeY {get;set;} public double HomeZ {get;set;}
  public bool HasTerritory {get;set;}
+ public bool HasFeedingGround {get;set;} public double FoodX {get;set;} public double FoodZ {get;set;}
  public double ShelterX {get;set;} public double ShelterY {get;set;} public double ShelterZ {get;set;}
  public bool HasShelter {get;set;}
  public double? LastUpdateHours {get;set;}
  public void UpdateHunger(SpeciesProfile p,double now) { if(LastUpdateHours is double last) Hunger=Math.Clamp(Hunger+(float)Math.Max(0,now-last)*p.FoodConsumptionPerHour,0,1); LastUpdateHours=now; }
  public void Feed(float nutrition)=>Hunger=Math.Clamp(Hunger-nutrition,0,1);
- public bool Contains(double x,double z,float radius)=>HasTerritory && Math.Pow(x-HomeX,2)+Math.Pow(z-HomeZ,2)<=radius*radius;
+ double DistanceToRange(double x,double z){double dx=FoodX-HomeX,dz=FoodZ-HomeZ;double t=HasFeedingGround?Math.Clamp(((x-HomeX)*dx+(z-HomeZ)*dz)/Math.Max(.001,dx*dx+dz*dz),0,1):0;return Math.Pow(x-HomeX-t*dx,2)+Math.Pow(z-HomeZ-t*dz,2);}
+ public bool Contains(double x,double z,float radius)=>HasTerritory && DistanceToRange(x,z)<=radius*radius;
 }
 public sealed class Encounter {
  public float Familiarity {get;set;} public float Domestication {get;set;} public float OffspringProtection {get;set;}
