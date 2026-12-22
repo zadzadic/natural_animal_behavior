@@ -23,14 +23,14 @@ public sealed class Inspector : GuiDialog, IRenderer {
  public int RenderRange => 256;
  public Inspector(ICoreClientAPI api, SpeciesProfile profile,Action<long> increaseHunger):base(api) {
  this.api=api; this.profile=profile;
- var bounds=ElementBounds.Fixed(0,0,420,620).WithAlignment(EnumDialogArea.RightMiddle);
+ var bounds=ElementBounds.Fixed(0,0,420,720).WithAlignment(EnumDialogArea.RightMiddle);
  SingleComposer=api.Gui.CreateCompo("nab-inspector",bounds)
  .AddShadedDialogBG(ElementBounds.Fixed(0,0,420,620))
  .AddDialogTitleBar("NAB Animal Inspector",()=>TryClose())
- .AddDynamicText("Look at a wolf",CairoFont.WhiteSmallText(),ElementBounds.Fixed(12,40,396,525),"info")
- .AddSmallButton("Lock",()=>{locked=!locked; Refresh();return true;},ElementBounds.Fixed(12,575,110,30))
- .AddSmallButton("Visuals",()=>{visuals=!visuals;Refresh();return true;},ElementBounds.Fixed(132,575,110,30))
- .AddSmallButton("Hunger +10",()=>{if(target!=null&&target.Alive)increaseHunger(target.EntityId);return true;},ElementBounds.Fixed(252,575,150,30))
+ .AddDynamicText("Look at a wolf",CairoFont.WhiteSmallText(),ElementBounds.Fixed(12,40,396,625),"info")
+ .AddSmallButton("Lock",()=>{locked=!locked; Refresh();return true;},ElementBounds.Fixed(12,675,110,30))
+ .AddSmallButton("Visuals",()=>{visuals=!visuals;Refresh();return true;},ElementBounds.Fixed(132,675,110,30))
+ .AddSmallButton("Hunger +10",()=>{if(target!=null&&target.Alive)increaseHunger(target.EntityId);return true;},ElementBounds.Fixed(252,675,150,30))
  .Compose();
  api.Event.RegisterRenderer(this,EnumRenderStage.Opaque,"nab-inspector");
  }
@@ -41,13 +41,14 @@ public sealed class Inspector : GuiDialog, IRenderer {
  }
  if(target!=null && (!target.Alive || api.World.GetEntityById(target.EntityId)==null)){target=null;locked=false;}
  var health=target?.WatchedAttributes.GetTreeAttribute("health");
- string info=target==null?"Look at a wolf":$"{target.Code.Path} | ID {target.EntityId}\nHealth: {health?.GetFloat("currenthealth") ?? 0:0.0}/{health?.GetFloat("maxhealth") ?? 0:0.0}\nVision: {profile.VisionRange} m | Hearing: {profile.HearingRange} m\nSmell: {profile.SmellRange} m\nBehavior: NAB task executor";
+ string info=target==null?"Look at a wolf":$"{target.Code.Path} | ID {target.EntityId}\nHealth: {health?.GetFloat("currenthealth") ?? 0:0.0}/{health?.GetFloat("maxhealth") ?? 0:0.0}\nVision: {profile.VisionRange} m | Hearing: {profile.HearingRange} m\nSmell: {profile.SmellRange} m";
  var state=target?.WatchedAttributes.GetTreeAttribute(WolfStateBehavior.Key);
  if(state!=null)info+=$"\nHunger: {state.GetFloat("hunger"):P0}\nGroup: {state.GetLong("groupId")}\nHome: {state.GetDouble("homeX"):0}, {state.GetDouble("homeY"):0}, {state.GetDouble("homeZ"):0}\nShelter: {(state.GetBool("hasShelter")?"Assigned":"Unassigned")}\nLast aggressor: {state.GetLong("lastAggressor")}";
  if(state!=null)info+=$"\nHome search: {state.GetString("homeSearch")} | Pack: {state.GetInt("homeGroupSize")}\nExplored columns: {state.GetInt("exploredCount")}\nHunt: {state.GetString("huntStatus")}\nShelter: {state.GetFloat("homeQuality"):P0} | Habitat: {state.GetFloat("habitatQuality"):P0}";
  else if(target!=null)info+="\nNAB state unavailable";
+ 
+ if(state!=null)info+="\nSelected: "+state.GetString("activeDecision","None")+"\nObjective: "+state.GetString("objective","Routine")+"\nExecution: "+state.GetString("execution","Unknown")+"\nTransition: "+state.GetString("transition","None")+"\nPath failures: "+state.GetInt("pathFailures")+"\nUtility alternatives:\n"+state.GetString("decisionSummary","None");
  if(state!=null)info+="\nContacts (sight/smell/hearing):\n"+state.GetString("contactSummary","None");
- if(state!=null)info+="\nSelected: "+state.GetString("activeDecision","None")+"\nObjective: "+state.GetString("objective","Routine")+"\nTransition: "+state.GetString("transition","None")+"\nPath failures: "+state.GetInt("pathFailures")+"\nComfort decisions:\n"+state.GetString("decisionSummary","None");
  SingleComposer.GetDynamicText("info").SetNewText(info+$"\nLock: {(locked?"ON":"OFF")} | Visuals: {(visuals?"ON":"OFF")}\nAlt: {(interactive?"Interaction":"Gameplay")}");
  }
  public override void OnGuiOpened(){base.OnGuiOpened();Refresh();}
