@@ -3,6 +3,8 @@ on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -17,8 +19,9 @@ jobs:
           test -n "$api"
           echo "VINTAGE_STORY=$(dirname "$api")" >> "$GITHUB_ENV"
       - run: bash build.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: NAB-0.3.0
-          path: dist/*.zip
-          if-no-files-found: error
+      - name: Publish installable mod ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="build-${GITHUB_RUN_ID}"
+          gh release create "$tag" dist/*.zip --target "$GITHUB_SHA" --title "NAB build ${GITHUB_RUN_ID}" --prerelease
